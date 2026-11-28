@@ -33,6 +33,7 @@ import ReaderView from './components/ReaderView';
 import { INITIAL_SAVED_ITEMS, INITIAL_HIGHLIGHTS } from './data/userCollections';
 import { initialUserFiles } from './data/filesData';
 import { INITIAL_NOTIFICATIONS } from './data/notificationsData';
+import { authApi } from './utils/apiClient';
 
 const INITIAL_PROFILE = {
   displayName: 'Alex Morgan',
@@ -94,6 +95,37 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(
     () => localStorage.getItem('neuroread_auth') === 'true'
   );
+
+  // Restore authentication session on browser mount
+  useEffect(() => {
+    let isMounted = true;
+    async function restoreSession() {
+      try {
+        const user = await authApi.getMe();
+        if (user && isMounted) {
+          setProfile((prev) => ({
+            ...prev,
+            displayName: user.full_name || prev.displayName,
+            email: user.email || prev.email,
+          }));
+          setIsAuthenticated(true);
+        }
+      } catch (err) {
+        // Unauthenticated or expired session
+      }
+    }
+    restoreSession();
+
+    const handleExpired = () => {
+      setIsAuthenticated(false);
+      localStorage.removeItem('neuroread_auth');
+    };
+    window.addEventListener('neuroread:auth:expired', handleExpired);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('neuroread:auth:expired', handleExpired);
+    };
+  }, []);
   const [selectedAudioBook, setSelectedAudioBook] = useState(null);
   const [bookActionTarget, setBookActionTarget] = useState(null);
   const [isPremiumPlansOpen, setIsPremiumPlansOpen] = useState(false);
@@ -269,7 +301,12 @@ export default function App() {
 
   const handleAuthSuccess = (authUser) => { setProfile((prev) => ({ ...prev, displayName: authUser?.displayName || prev.displayName, email: authUser?.email || prev.email })); setIsAuthenticated(true); localStorage.setItem('neuroread_auth', 'true'); setAccountNotice(`Welcome back, ${authUser?.displayName || profile.displayName}!`); setTimeout(() => setAccountNotice(''), 4000); };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    try {
+      await authApi.logout();
+    } catch (e) {
+      // Ignored
+    }
     setIsAuthenticated(false);
     localStorage.removeItem('neuroread_auth');
     localStorage.removeItem('neuroread_access_token');

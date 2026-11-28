@@ -1,37 +1,116 @@
 version: '3.8'
 
 services:
-  web:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: neuroreader_web
-    restart: unless-stopped
-    env_file:
-      - .env
-    volumes:
-      - sqlite_data:/app/data
-      - media_data:/app/media
-    ports:
-      - "8000:8000"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/preferences/"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
-
+  # ── 1. NGINX API Gateway (Only Public Port 80) ──────────────────────────────
   nginx:
     image: nginx:alpine
-    container_name: neuroreader_nginx
+    container_name: neuroread_nginx
     restart: unless-stopped
     ports:
       - "80:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - web
+      - auth_service
+      - frontend
+    networks:
+      - neuroread_public
+      - neuroread_internal
+
+  # ── 2. Existing Frontend Service (Static NGINX / Build) ─────────────────────
+  frontend:
+    build:
+      context: ./frontend-react
+      dockerfile: Dockerfile
+    container_name: neuroread_frontend
+    restart: unless-stopped
+    networks:
+      - neuroread_public
+      - neuroread_internal
+
+  # ── 3. FastAPI Auth Microservice (Private Network) ───────────────────────────
+  auth_service:
+    build:
+      context: ./services/auth_service
+      dockerfile: Dockerfile
+    container_name: neuroread_auth_service
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_SERVER=auth_postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=neuroread_auth
+      - POSTGRES_USER=neuroread
+      - POSTGRES_PASSWORD=neuroread_secure_password
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - RSA_PRIVATE_KEY_PATH=/app/secrets/private_key.pem
+      - RSA_PUBLIC_KEY_PATH=/app/secrets/public_key.pem
+      - KEY_ID=neuroread-key-2c921cae
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-http://localhost/api/auth/v1/google/callback}
+    volumes:
+      - ./services/auth_service/secrets:/app/secrets:ro
+    depends_on:
+      auth_postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - neuroread_public
+      - neuroread_internal
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── 4. PostgreSQL 16+ Database (Private Network) ─────────────────────────────
+  auth_postgres:
+    image: postgres:16-alpine
+    container_name: neuroread_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: neuroread_auth
+      POSTGRES_USER: neuroread
+      POSTGRES_PASSWORD: neuroread_secure_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - neuroread_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neuroread -d neuroread_auth"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ── 5. Redis Service (Private Network) ──────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: neuroread_redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - neuroread_internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+# ── Private Networks & Persistent Volumes ────────────────────────────────────
+networks:
+  neuroread_public:
+    driver: bridge
+  neuroread_internal:
+    internal: true
 
 volumes:
-  sqlite_data:
-  media_data:
+  postgres_data:
+  redis_data:

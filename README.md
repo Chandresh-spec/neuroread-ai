@@ -1,210 +1,195 @@
-# 🧠 NeuroRead — Inclusive Digital Library & Agentic AI Reading Assistant
+# NeuroRead — Microservices Architecture
 
-> **AI That Adapts Reading to Every Mind**
-> Making digital reading intelligent, inclusive, and adaptive.
+## Phase 1: Authentication Microservice
 
----
-
-## 🚀 Overview
-
-**NeuroRead** is an AI-powered inclusive digital reading platform designed to support neurodivergent learners and improve comprehension for all users. Unlike traditional PDF readers, NeuroRead uses **Agentic AI** to proactively assist users by simplifying complex text, adapting typography, and enhancing focus.
-
-Built with accessibility-first principles, NeuroRead dynamically transforms the reading experience based on cognitive needs such as **Dyslexia, ADHD, and Visual Impairment**.
+NeuroRead is being transitioned from a monolithic architecture to a high-performance, resilient microservices architecture. **Phase 1** delivers the **FastAPI Authentication Microservice**, replacing legacy backend authentication with modern, security-hardened standards.
 
 ---
 
-## ❗ Problem Statement
+## 1. System Architecture
 
-Students and readers today face multiple challenges:
-
-* Dense academic PDFs are hard to understand
-* Dyslexia reduces reading fluency
-* ADHD causes loss of focus in long texts
-* Visually impaired users need high-contrast scalable UI
-* Traditional PDF readers are passive and non-intelligent
-* No proactive AI reading assistance exists
-
-**Result:** Cognitive overload and reduced learning efficiency.
-
----
-
-## 💡 Our Approach — Agentic + Accessibility First
-
-### 🤖 Agentic AI Engine
-
-NeuroRead does not wait for user commands — it acts intelligently:
-
-* Detects complex paragraphs automatically
-* Suggests simplifications proactively
-* Assists users before they ask
-* Provides contextual word help
-
-### ♿ Accessibility-First Design
-
-* Cognitive profiles: Dyslexia, ADHD, Visual
-* Smart font and spacing adaptation
-* Dynamic UI transformation
-* Focus-enhancing reading tools
-
----
-
-## 🧩 The Solution — NeuroRead Platform
-
-A full-stack AI reading assistant that:
-
-* 📄 Uploads and parses PDFs
-* 📍 Saves reading progress
-* ✨ Simplifies complex paragraphs
-* 🔹 Converts dense text into bullet points
-* 📖 Provides in-context word meanings
-* 🌐 Translates into regional languages
-* 🎯 Focus Mode for distraction control
-* 📏 Reading Ruler for line tracking
-* 🔊 Text-to-Speech (TTS) support
-
----
-
-## 🧠 Innovation Highlights
-
-### Agentic Intelligence
-
-* Complexity detection workflow
-* Groq LPU ultra-fast inference integration
-* Intelligent suggestion banner
-* Proactive AI assistance
-
-### Adaptive Typography (Key Differentiator)
-
-| Mode              | Optimization                          |
-| ----------------- | ------------------------------------- |
-| **Dyslexia Mode** | Atkinson Hyperlegible + extra spacing |
-| **ADHD Mode**     | DM Sans + focus isolation             |
-| **Visual Mode**   | High contrast + large fonts           |
-
-✅ Adaptive typography improves reading speed, reduces strain, and boosts comprehension.
-
----
-
-## 🏗️ Tech Stack & Architecture
-
-### Frontend
-
-* HTML5
-* CSS3
-* JavaScript
-* PDF.js
-
-### Backend
-
-* Django
-* Django REST Framework
-* SQLite3
-* JWT Authentication
-
-### AI Layer
-
-* Groq LPU Inference API (sub-second responses)
-* Qwen 27B / GPT-OSS 20B models
-* deep-translator
-
-**Architecture:** Headless SPA with REST APIs.
-
----
-
-## ⚙️ Setup Instructions (Run Locally)
-
-### 1️⃣ Clone Repository
-
-```bash
-git clone https://github.com/Chandresh-spec/Z-Squad.git
-cd Zsquad
+```
+                               Browser / Client
+                                      |
+                                      v
+                       +-------------------------------+
+                       |        NGINX Gateway          |  (Port 80/443 Public)
+                       +-------------------------------+
+                                 |             |
+                   /api/auth/*   |             |   /*
+                                 v             v
+                    +--------------------+   +-------------------+
+                    | Auth Microservice  |   | Frontend (React)  |
+                    | (FastAPI / Uvicorn)|   | (Nginx / Static)  |
+                    +--------------------+   +-------------------+
+                        |             |
+                        v             v
+             +------------------+   +-------------------+
+             | PostgreSQL 16+   |   | Redis (In-Memory) |
+             | (Database Pool)  |   | (Rate Limit/OTPs) |
+             +------------------+   +-------------------+
 ```
 
-### 2️⃣ Create Virtual Environment
+### Key Security Principles:
+- **Private Docker Network:** Only the NGINX API Gateway exposes public ports (`80`). PostgreSQL, Redis, and Auth Service communicate strictly on the internal isolated Docker network (`neuroread_internal`).
+- **Asymmetric RS256 JWTs:** Access tokens are signed using RSA-2048 private keys and verified across future microservices via the public JWKS endpoint (`/.well-known/jwks.json`).
+- **Opaque Refresh Tokens with Concurrency Safety:** Stored as cryptographic SHA-256 hashes in PostgreSQL. Rotations use PostgreSQL row-level locks (`SELECT ... FOR UPDATE`) to prevent race conditions.
+- **Automatic Token Reuse Detection:** Replaying an already-consumed refresh token immediately revokes the entire token family and associated session.
+- **Distributed Rate Limiting & Atomic OTPs:** Redis Lua scripts ensure atomic rate-limiting (sliding window) and tamper-proof 6-digit OTP verification with countdown cooldowns and brute-force attempt limits.
+- **Double-Submit Signed CSRF Protection:** State-changing requests are guarded by cryptographically signed CSRF tokens matched with strict `Origin` and `Referer` validation.
+- **Production Cookies:** `HttpOnly`, `SameSite=Lax`, `Secure` (in production) cookies for access and refresh tokens.
 
-```bash
-python -m venv .venv
-.venv\Scripts\activate
+---
+
+## 2. Directory Structure
+
+```
+NeuroReader/
+├── docker-compose.yml              # Multi-container orchestration (NGINX, Auth, Postgres, Redis, Frontend)
+├── nginx/
+│   └── nginx.conf                  # Gateway reverse proxy, rate limits, headers, route distribution
+├── services/
+│   └── auth_service/
+│       ├── app/
+│       │   ├── api/
+│       │   │   ├── dependencies.py # Current user, DB session, rate-limiter dependencies
+│       │   │   └── v1/
+│       │   │       ├── auth.py     # Register, OTP verify, login, refresh, logout, password reset
+│       │   │       ├── oauth.py    # Google OAuth 2.0 with PKCE S256
+│       │   │       ├── sessions.py # Session listing & individual revocation
+│       │   │       └── jwks.py     # Public JWKS endpoint (RFC 7517)
+│       │   ├── core/
+│       │   │   ├── config.py       # Pydantic Settings v2
+│       │   │   ├── exceptions.py   # Normalized domain exceptions & handlers
+│       │   │   ├── logging.py      # Structured JSON logging & Correlation IDs
+│       │   │   └── security.py     # Argon2id, RS256 JWT, RSA key management, CSRF
+│       │   ├── database/
+│       │   │   └── session.py      # Async SQLAlchemy 2.0 engine & sessionmaker
+│       │   ├── integrations/
+│       │   │   ├── redis_client.py # Redis client & Lua scripts
+│       │   │   └── ses_client.py   # AWS SES email sender with dev console fallback
+│       │   ├── middleware/
+│       │   │   └── csrf.py         # Double-submit signed CSRF middleware
+│       │   ├── models/             # SQLAlchemy ORM models (User, Session, RefreshToken, Audit)
+│       │   ├── repositories/       # Concurrency-safe DB queries (with_for_update)
+│       │   ├── schemas/            # Pydantic validation schemas
+│       │   ├── services/           # Business logic layer
+│       │   ├── utils/              # PyJWKClient reference for future microservices
+│       │   └── main.py             # FastAPI entrypoint
+│       ├── migrations/             # Async Alembic database migrations
+│       ├── scripts/
+│       │   ├── generate_keys.py    # RSA-2048 keypair generation with unique kid
+│       │   └── rotate_keys.py      # Zero-downtime key rotation
+│       ├── tests/                  # Automated pytest-asyncio test suite
+│       ├── Dockerfile              # Production Python 3.12 container
+│       ├── requirements.txt
+│       └── .env.example
+├── frontend-react/                 # React 18 SPA (Vite, TailwindCSS)
+│   ├── src/
+│   │   ├── utils/apiClient.js      # Centralized HTTP client (CSRF injection, 401 refresh queue)
+│   │   └── components/LoginModal.jsx # Email-based OTP & password authentication modal
+│   ├── Dockerfile                  # Multi-stage static build
+│   └── nginx.conf
+└── README.md
 ```
 
-### 3️⃣ Install Dependencies
+---
+
+## 3. Environment Configuration
+
+Copy `services/auth_service/.env.example` to `services/auth_service/.env` and update values:
 
 ```bash
+cp services/auth_service/.env.example services/auth_service/.env
+```
+
+Key environment variables:
+| Variable | Description | Default / Example |
+|---|---|---|
+| `DATABASE_URL` | Async PostgreSQL connection string | `postgresql+asyncpg://neuro_user:neuro_pass@auth_postgres:5432/neuroread_auth` |
+| `REDIS_URL` | Redis connection string | `redis://redis:6379/0` |
+| `RSA_PRIVATE_KEY_PATH` | Path to RSA-2048 private PEM | `secrets/rsa_private.pem` |
+| `RSA_PUBLIC_KEY_PATH` | Path to RSA-2048 public PEM | `secrets/rsa_public.pem` |
+| `RSA_KEY_ID` | Key identifier (`kid`) in JWT header | `neuroread-auth-key-01` |
+| `CSRF_SECRET_KEY` | Secret for signed double-submit CSRF tokens | 64+ char random hex |
+| `COOKIE_SECURE` | Set `true` in production (HTTPS) | `false` (in dev) |
+| `AWS_SES_ENABLED` | Set `true` to deliver emails via SES | `false` (logs to console in dev) |
+| `GOOGLE_CLIENT_ID` | Google OAuth Client ID | Optional in dev |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth Client Secret | Optional in dev |
+
+---
+
+## 4. Running the System with Docker Compose
+
+To start the entire NeuroRead stack (NGINX, Auth Service, PostgreSQL, Redis, Frontend):
+
+```bash
+# 1. Generate RSA Signing Keys (if not already generated)
+cd services/auth_service
+python scripts/generate_keys.py
+cd ../..
+
+# 2. Build and start containers
+docker compose up --build -d
+
+# 3. Apply database migrations
+docker compose exec auth_service alembic upgrade head
+```
+
+The application is accessible at:
+- **Web Application:** `http://localhost/`
+- **Auth Health Check:** `http://localhost/health/live`
+- **JWKS Endpoint:** `http://localhost/.well-known/jwks.json`
+- **Auth API Docs:** `http://localhost/api/auth/docs`
+
+---
+
+## 5. Running the Auth Service Locally for Development
+
+```bash
+cd services/auth_service
+
+# Install dependencies
 pip install -r requirements.txt
+
+# Generate RSA keys
+python scripts/generate_keys.py
+
+# Run migrations
+alembic upgrade head
+
+# Start development server
+uvicorn app.main:app --reload --port 8000
 ```
 
-### 4️⃣ Configure Environment
+---
 
-Create a `.env` file (or set these as environment variables on Render):
+## 6. Running Tests
 
-```env
-# Django Settings
-SECRET_KEY=your_django_secret_here
-DEBUG=False
-
-# Groq API Key for Ultra-Fast AI (Sub-second responses)
-GROQ_API_KEY=your_groq_api_key_here
-
-# Google OAuth (Optional)
-GOOGLE_CLIENT_ID=your_google_client_id_here
-GOOGLE_CLIENT_SECRET=your_google_client_secret_here
-```
-
-### 5️⃣ Run Migrations
+The test suite covers cryptographic routines, JWT verification, OTP flows, concurrency locks, rate limiting, and CSRF protection:
 
 ```bash
-python manage.py migrate
+cd services/auth_service
+pytest tests/ -v
 ```
 
-### 6️⃣ Start Server
+---
 
-```bash
-python manage.py runserver
+## 7. Inter-Service JWT Verification (For Future Microservices)
+
+Future microservices (Book Service, AI Service, Billing Service) must **not** share database connections or private keys. Instead, they verify tokens independently using the public JWKS endpoint:
+
+```python
+from app.utils.pyjwk_client_example import MicroserviceJWTValidator
+
+validator = MicroserviceJWTValidator(
+    jwks_url="http://auth_service:8000/.well-known/jwks.json",
+    expected_issuer="neuroread-auth",
+    expected_audience="neuroread-api"
+)
+
+# In route dependency / middleware:
+payload = validator.validate_token(access_token)
+user_id = payload["sub"]
+user_role = payload["role"]
 ```
-
-Open: `http://127.0.0.1:8000`
-
----
-
-## 🌍 Impact & Real-World Value
-
-NeuroRead aims to:
-
-* Support neurodivergent learners
-* Reduce cognitive overload
-* Improve academic accessibility
-* Bridge language barriers
-* Integrate with colleges and LMS platforms
-* Scale as an EdTech SaaS product
-
----
-
-## 🔮 Future Scope
-
-* Real-time eye tracking focus detection
-* Voice-controlled navigation
-* Personalized reading analytics
-* Mobile app version
-* LMS plug-in marketplace
-
----
-
-## 👥 Target Users
-
-* Students with Dyslexia
-* ADHD learners
-* Visually impaired readers
-* Competitive exam aspirants
-* Universities and EdTech platforms
-
----
-
-## 🏁 Closing Vision
-
-> **"Reading Should Adapt to the Mind — Not the Other Way Around."**
-
----
-
-### 📌 Hackathon Project — NeuroRead
-
-Built with ❤️ for inclusive education.
