@@ -33,7 +33,7 @@ services:
     build:
       context: ./services/auth_service
       dockerfile: Dockerfile
-    container_name: neuroread_auth_service
+    container_name: 
     restart: unless-stopped
     env_file:
       - .env
@@ -114,3 +114,4 @@ networks:
 volumes:
   postgres_data:
   redis_data:
+neuroread_auth_service

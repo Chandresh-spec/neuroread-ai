@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.exceptions import AuthException, RateLimitExceededException
 from app.core.security import generate_csrf_token
 from app.database.session import get_db
 from app.services.auth_service import AuthService
@@ -101,7 +102,6 @@ async def verify_email(
 @router.post(
     "/resend-otp",
     response_model=MessageResponse,
-    dependencies=[Depends(RateLimiter("otp_send", limit=settings.RATE_LIMIT_OTP_SEND_PER_HOUR, window_seconds=3600))]
 )
 async def resend_otp(
     req: ResendOtpRequest,
@@ -112,10 +112,21 @@ async def resend_otp(
     sent, status_msg, wait_sec = await service.send_email_otp(req.email, purpose=req.purpose)
     if not sent:
         if status_msg == "COOLDOWN_ACTIVE":
-            return MessageResponse(message=f"Please wait {wait_sec} seconds before requesting a new code.")
+            raise RateLimitExceededException(
+                retry_after=wait_sec,
+                message=f"Please wait {wait_sec} seconds before requesting a new code."
+            )
         elif status_msg == "HOURLY_LIMIT_EXCEEDED":
-            return MessageResponse(message="Hourly limit exceeded. Please try again later.")
-        return MessageResponse(message="Could not send code. Please try again.")
+            raise RateLimitExceededException(
+                retry_after=wait_sec,
+                message="Hourly OTP limit exceeded. Please try again later."
+            )
+        elif status_msg == "LOCKOUT_ACTIVE":
+            raise RateLimitExceededException(
+                retry_after=wait_sec,
+                message="OTP temporarily locked due to too many failed attempts. Please try again later."
+            )
+        raise AuthException(status_code=503, code="EMAIL_DELIVERY_FAILED", message="Could not send code. Please try again.")
     return MessageResponse(message="Verification code sent to your email.")
 
 @router.post(

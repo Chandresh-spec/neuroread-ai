@@ -23,6 +23,7 @@ from app.core.exceptions import (
     TokenExpiredException,
     InvalidTokenException,
     TokenReuseDetectedException,
+    RateLimitExceededException,
     AuthException,
 )
 from app.models.user import User
@@ -96,8 +97,17 @@ class AuthService:
         if not ok:
             return False, status_msg, wait_sec
 
-        sent = await email_service.send_otp_email(email, raw_otp, purpose=purpose)
-        return sent, "SENT", 0
+        try:
+            sent = await email_service.send_otp_email(email, raw_otp, purpose=purpose)
+        except Exception:
+            await redis_manager.rollback_otp(email, purpose, raw_otp)
+            return False, "EMAIL_DELIVERY_FAILED", 0
+
+        if not sent:
+            await redis_manager.rollback_otp(email, purpose, raw_otp)
+            return False, "EMAIL_DELIVERY_FAILED", 0
+
+        return True, "SENT", 0
 
     async def verify_email_otp(
         self,
@@ -118,10 +128,18 @@ class AuthService:
                 request_id=request_id,
                 metadata={"reason": status_msg, "remaining_attempts": remaining}
             )
-            if status_msg == "EXPIRED_OR_NOT_FOUND":
-                raise AuthException(status_code=400, code="OTP_EXPIRED", message="Verification code has expired or is invalid.")
+            if status_msg == "LOCKOUT_ACTIVE":
+                raise RateLimitExceededException(
+                    retry_after=remaining,
+                    message=f"Too many failed verification attempts. Try again in {remaining} seconds."
+                )
             elif status_msg == "MAX_ATTEMPTS_EXCEEDED":
-                raise AuthException(status_code=400, code="MAX_ATTEMPTS_EXCEEDED", message="Too many incorrect attempts. Please request a new code.")
+                raise RateLimitExceededException(
+                    retry_after=remaining,
+                    message="Maximum verification attempts exceeded. OTP locked for 15 minutes."
+                )
+            elif status_msg == "EXPIRED_OR_NOT_FOUND":
+                raise AuthException(status_code=400, code="OTP_EXPIRED", message="Verification code has expired or is invalid.")
             else:
                 raise AuthException(status_code=400, code="INVALID_OTP", message=f"Incorrect code. {remaining} attempt(s) remaining.")
 
@@ -383,6 +401,11 @@ class AuthService:
         clean_email = email.strip().lower()
         verified, status_msg, remaining = await redis_manager.verify_otp(clean_email, "password_reset", otp)
         if not verified:
+            if status_msg in ("LOCKOUT_ACTIVE", "MAX_ATTEMPTS_EXCEEDED"):
+                raise RateLimitExceededException(
+                    retry_after=remaining,
+                    message="Too many failed reset attempts. Please try again later."
+                )
             raise AuthException(status_code=400, code="INVALID_OTP", message="Invalid or expired reset code.")
 
         # Generate single-use reset authorization token (10 mins)

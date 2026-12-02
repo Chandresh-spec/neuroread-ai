@@ -75,6 +75,26 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
   try {
     const response = await fetch(url, fetchOptions);
 
+    // Handle 403 CSRF_FAILED by refreshing CSRF token and retrying once
+    if (response.status === 403 && !isRetry && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      const cloned = response.clone();
+      try {
+        const errData = await cloned.json();
+        if (errData?.error?.code === 'CSRF_FAILED') {
+          const freshCsrf = await fetchCsrfToken();
+          if (freshCsrf) {
+            return apiRequest(
+              endpoint,
+              { ...options, headers: { ...(options.headers || {}), 'X-CSRF-Token': freshCsrf } },
+              true
+            );
+          }
+        }
+      } catch {
+        // ignore JSON parse errors
+      }
+    }
+
     // Handle 401 Unauthorized with Automatic Single-Flight Refresh
     if (response.status === 401 && !isRetry && !endpoint.includes('/login') && !endpoint.includes('/register') && !endpoint.includes('/refresh')) {
       if (isRefreshing) {

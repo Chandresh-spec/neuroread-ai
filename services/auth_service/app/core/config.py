@@ -94,9 +94,16 @@ class Settings(BaseSettings):
 
     # OTP Defaults
     OTP_EXPIRY_SECONDS: int = 300
-    OTP_RESEND_COOLDOWN_SECONDS: int = 60
-    OTP_MAX_VERIFY_ATTEMPTS: int = 5
-    OTP_MAX_HOURLY_SENDS: int = 5
+    OTP_COOLDOWN_SECONDS: int = 60
+    OTP_HOURLY_LIMIT: int = 5
+    OTP_HOURLY_WINDOW_SECONDS: int = 3600
+    OTP_MAX_ATTEMPTS: int = 5
+    OTP_LOCKOUT_SECONDS: int = 900
+    OTP_HASH_SECRET: str = ""
+
+    @property
+    def resolved_otp_secret(self) -> str:
+        return self.OTP_HASH_SECRET or self.SECRET_KEY
 
     # Rate Limiting Defaults
     RATE_LIMIT_LOGIN_PER_MINUTE: int = 10

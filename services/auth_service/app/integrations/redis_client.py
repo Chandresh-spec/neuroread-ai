@@ -1,9 +1,10 @@
 import time
-import secrets
+import hmac
 import hashlib
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Tuple, Dict
 import redis.asyncio as aioredis
 from app.core.config import settings
+from app.core.exceptions import AuthException
 from app.core.logging import logger
 
 # ── Redis Lua Scripts ────────────────────────────────────────────────────────
@@ -45,86 +46,119 @@ else
 end
 """
 
-# 2. Atomic OTP Send with Cooldown and Hourly Counter
-# KEYS[1]: otp_key (stores otp_hash, attempts)
-# KEYS[2]: cooldown_key
-# KEYS[3]: hourly_counter_key
-# ARGV[1]: otp_hash
+# 2. Atomic OTP Send with Lockout, Cooldown, and Sliding-Window Hourly Limit
+# KEYS[1]: code_key     otp:{purpose:id}:code
+# KEYS[2]: cooldown_key otp:{purpose:id}:cooldown
+# KEYS[3]: sends_key    otp:{purpose:id}:sends
+# KEYS[4]: lockout_key  otp:{purpose:id}:lockout
+# ARGV[1]: otp_digest
 # ARGV[2]: expiry_seconds (300)
 # ARGV[3]: cooldown_seconds (60)
-# ARGV[4]: max_hourly_sends (5)
-# Returns: [status (0=cooldown, 1=hourly_exceeded, 2=ok), remaining_cooldown_or_retry]
+# ARGV[4]: hourly_limit (5)
+# ARGV[5]: hourly_window_ms (3600000)
+# ARGV[6]: now_ms
+# Returns: [status (0=cooldown, 1=hourly_exceeded, 2=ok, 3=locked_out), wait_seconds]
 OTP_SEND_LUA = """
-local otp_key = KEYS[1]
+local code_key = KEYS[1]
 local cooldown_key = KEYS[2]
-local hourly_key = KEYS[3]
-local otp_hash = ARGV[1]
+local sends_key = KEYS[3]
+local lockout_key = KEYS[4]
+
+local otp_digest = ARGV[1]
 local expiry_sec = tonumber(ARGV[2])
 local cooldown_sec = tonumber(ARGV[3])
-local max_hourly = tonumber(ARGV[4])
+local hourly_limit = tonumber(ARGV[4])
+local window_ms = tonumber(ARGV[5])
+local now_ms = tonumber(ARGV[6])
 
--- Check cooldown
+local lockout_ttl = redis.call('TTL', lockout_key)
+if lockout_ttl > 0 then
+    return {3, lockout_ttl}
+end
+
 local cooldown_ttl = redis.call('TTL', cooldown_key)
 if cooldown_ttl > 0 then
     return {0, cooldown_ttl}
 end
 
--- Check hourly send limit
-local hourly_count = tonumber(redis.call('GET', hourly_key) or '0')
-if hourly_count >= max_hourly then
-    local hourly_ttl = redis.call('TTL', hourly_key)
-    return {1, hourly_ttl > 0 and hourly_ttl or 3600}
+local clear_before = now_ms - window_ms
+redis.call('ZREMRANGEBYSCORE', sends_key, 0, clear_before)
+
+local send_count = redis.call('ZCARD', sends_key)
+if send_count >= hourly_limit then
+    local oldest = redis.call('ZRANGE', sends_key, 0, 0, 'WITHSCORES')
+    local retry_after = math.ceil(window_ms / 1000)
+    if oldest and #oldest >= 2 then
+        local oldest_ts = tonumber(oldest[2])
+        retry_after = math.max(1, math.ceil(((oldest_ts + window_ms) - now_ms) / 1000))
+    end
+    return {1, retry_after}
 end
 
--- Store OTP hash and reset attempt counter
-redis.call('HSET', otp_key, 'hash', otp_hash, 'attempts', 0)
-redis.call('EXPIRE', otp_key, expiry_sec)
-
--- Set cooldown
+-- Store new OTP digest (invalidates any previous OTP; does NOT reset attempts)
+redis.call('SET', code_key, otp_digest, 'EX', expiry_sec)
 redis.call('SET', cooldown_key, '1', 'EX', cooldown_sec)
 
--- Increment hourly counter
-local new_count = redis.call('INCR', hourly_key)
-if new_count == 1 then
-    redis.call('EXPIRE', hourly_key, 3600)
-end
+local seq = redis.call('INCR', sends_key .. ':seq')
+redis.call('ZADD', sends_key, now_ms, now_ms .. '-' .. seq)
+local window_sec = math.ceil(window_ms / 1000)
+redis.call('EXPIRE', sends_key, window_sec)
+redis.call('EXPIRE', sends_key .. ':seq', window_sec)
 
 return {2, 0}
 """
 
-# 3. Atomic OTP Verification with Attempt Counter
-# KEYS[1]: otp_key
-# ARGV[1]: input_otp_hash
+# 3. Atomic OTP Verification with Attempt Counter & Lockout Enforcement
+# KEYS[1]: code_key     otp:{purpose:id}:code
+# KEYS[2]: attempts_key otp:{purpose:id}:attempts
+# KEYS[3]: lockout_key  otp:{purpose:id}:lockout
+# ARGV[1]: input_digest
 # ARGV[2]: max_attempts (5)
-# Returns: [status (0=expired/not_found, 1=max_attempts_exceeded, 2=invalid_code, 3=verified), remaining_attempts]
+# ARGV[3]: lockout_seconds (900)
+# Returns: [status (0=expired/not_found, 1=max_attempts_exceeded, 2=invalid_code, 3=verified, 4=locked_out), value]
 OTP_VERIFY_LUA = """
-local otp_key = KEYS[1]
-local input_hash = ARGV[1]
-local max_attempts = tonumber(ARGV[2])
+local code_key = KEYS[1]
+local attempts_key = KEYS[2]
+local lockout_key = KEYS[3]
 
-local exists = redis.call('EXISTS', otp_key)
-if exists == 0 then
+local input_digest = ARGV[1]
+local max_attempts = tonumber(ARGV[2])
+local lockout_sec = tonumber(ARGV[3])
+
+local lockout_ttl = redis.call('TTL', lockout_key)
+if lockout_ttl > 0 then
+    return {4, lockout_ttl}
+end
+
+local expected_digest = redis.call('GET', code_key)
+if not expected_digest then
     return {0, 0}
 end
 
-local attempts = tonumber(redis.call('HINCRBY', otp_key, 'attempts', 1))
-local expected_hash = redis.call('HGET', otp_key, 'hash')
-
-if attempts > max_attempts then
-    redis.call('DEL', otp_key)
-    return {1, 0}
+if expected_digest == input_digest then
+    redis.call('DEL', code_key)
+    redis.call('DEL', attempts_key)
+    return {3, 0}
 end
 
-if expected_hash == input_hash then
-    redis.call('DEL', otp_key)
-    return {3, max_attempts - attempts}
-else
-    local remaining = max_attempts - attempts
-    if remaining <= 0 then
-        redis.call('DEL', otp_key)
-    end
-    return {2, math.max(0, remaining)}
+local attempts = tonumber(redis.call('INCR', attempts_key))
+redis.call('EXPIRE', attempts_key, lockout_sec)
+
+if attempts >= max_attempts then
+    redis.call('DEL', code_key)
+    redis.call('SET', lockout_key, '1', 'EX', lockout_sec)
+    return {1, lockout_sec}
 end
+
+return {2, max_attempts - attempts}
+"""
+
+# 4. Conditional OTP Rollback (only deletes if digest matches, preventing race with newer OTP)
+OTP_ROLLBACK_LUA = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('DEL', KEYS[1])
+end
+return 0
 """
 
 class RedisManager:
@@ -133,6 +167,7 @@ class RedisManager:
         self._sliding_window_script = None
         self._otp_send_script = None
         self._otp_verify_script = None
+        self._otp_rollback_script = None
 
     async def get_client(self) -> aioredis.Redis:
         if self._client is None:
@@ -145,7 +180,30 @@ class RedisManager:
             self._sliding_window_script = self._client.register_script(SLIDING_WINDOW_LUA)
             self._otp_send_script = self._client.register_script(OTP_SEND_LUA)
             self._otp_verify_script = self._client.register_script(OTP_VERIFY_LUA)
+            self._otp_rollback_script = self._client.register_script(OTP_ROLLBACK_LUA)
         return self._client
+
+    @staticmethod
+    def _otp_keys(email: str, purpose: str) -> Dict[str, str]:
+        clean_email = email.strip().lower()
+        clean_purpose = purpose.strip().lower()
+        identifier_hash = hashlib.sha256(clean_email.encode("utf-8")).hexdigest()[:32]
+        tag = f"{{{clean_purpose}:{identifier_hash}}}"
+        return {
+            "code": f"otp:{tag}:code",
+            "cooldown": f"otp:{tag}:cooldown",
+            "sends": f"otp:{tag}:sends",
+            "attempts": f"otp:{tag}:attempts",
+            "lockout": f"otp:{tag}:lockout",
+        }
+
+    @staticmethod
+    def _compute_otp_digest(email: str, purpose: str, raw_otp: str) -> str:
+        clean_email = email.strip().lower()
+        clean_purpose = purpose.strip().lower()
+        secret = settings.resolved_otp_secret.encode("utf-8")
+        msg = f"{clean_purpose}:{clean_email}:{raw_otp}".encode("utf-8")
+        return hmac.new(secret, msg, hashlib.sha256).hexdigest()
 
     async def check_rate_limit(
         self,
@@ -185,36 +243,62 @@ class RedisManager:
         raw_otp: str
     ) -> Tuple[bool, str, int]:
         """
-        Atomic OTP generation and cooldown tracking.
+        Atomic OTP generation, cooldown, lockout, and sliding-window hourly limit.
+        Fails closed if Redis is unavailable.
         Returns: (success: bool, status_msg: str, wait_seconds: int)
         """
-        client = await self.get_client()
-        clean_email = email.strip().lower()
-        otp_hash = hashlib.sha256(raw_otp.encode("utf-8")).hexdigest()
+        keys = self._otp_keys(email, purpose)
+        otp_digest = self._compute_otp_digest(email, purpose, raw_otp)
+        now_ms = int(time.time() * 1000)
+        window_ms = settings.OTP_HOURLY_WINDOW_SECONDS * 1000
 
-        otp_key = f"otp:{purpose}:{clean_email}"
-        cooldown_key = f"otp_cd:{purpose}:{clean_email}"
-        hourly_key = f"otp_hr:{purpose}:{clean_email}"
+        try:
+            client = await self.get_client()
+            res = await self._otp_send_script(
+                keys=[keys["code"], keys["cooldown"], keys["sends"], keys["lockout"]],
+                args=[
+                    otp_digest,
+                    settings.OTP_EXPIRY_SECONDS,
+                    settings.OTP_COOLDOWN_SECONDS,
+                    settings.OTP_HOURLY_LIMIT,
+                    window_ms,
+                    now_ms,
+                ],
+                client=client,
+            )
+        except Exception as e:
+            logger.error("redis_otp_send_error", error=str(e), purpose=purpose)
+            raise AuthException(
+                status_code=503,
+                code="SERVICE_UNAVAILABLE",
+                message="Verification service is temporarily unavailable. Please try again later.",
+            )
 
-        res = await self._otp_send_script(
-            keys=[otp_key, cooldown_key, hourly_key],
-            args=[
-                otp_hash,
-                settings.OTP_EXPIRY_SECONDS,
-                settings.OTP_RESEND_COOLDOWN_SECONDS,
-                settings.OTP_MAX_HOURLY_SENDS
-            ],
-            client=client
-        )
+        status_code = int(res[0])
+        wait_val = int(res[1])
 
-        status_code = res[0]
-        wait_val = res[1]
-
-        if status_code == 0:
-            return False, "COOLDOWN_ACTIVE", int(wait_val)
+        if status_code == 3:
+            return False, "LOCKOUT_ACTIVE", wait_val
+        elif status_code == 0:
+            return False, "COOLDOWN_ACTIVE", wait_val
         elif status_code == 1:
-            return False, "HOURLY_LIMIT_EXCEEDED", int(wait_val)
+            return False, "HOURLY_LIMIT_EXCEEDED", wait_val
         return True, "OK", 0
+
+    async def rollback_otp(self, email: str, purpose: str, raw_otp: str) -> None:
+        """Conditionally deletes the stored OTP only if its digest matches, avoiding races with newer OTPs."""
+        keys = self._otp_keys(email, purpose)
+        otp_digest = self._compute_otp_digest(email, purpose, raw_otp)
+        try:
+            client = await self.get_client()
+            if self._otp_rollback_script is not None:
+                await self._otp_rollback_script(
+                    keys=[keys["code"]],
+                    args=[otp_digest],
+                    client=client,
+                )
+        except Exception as e:
+            logger.warning("redis_otp_rollback_error", error=str(e), purpose=purpose)
 
     async def verify_otp(
         self,
@@ -223,31 +307,41 @@ class RedisManager:
         raw_otp: str
     ) -> Tuple[bool, str, int]:
         """
-        Atomic OTP verification.
-        Returns: (verified: bool, status_msg: str, remaining_attempts: int)
+        Atomic OTP verification with attempt counting and lockout enforcement.
+        Fails closed if Redis is unavailable.
+        Returns: (verified: bool, status_msg: str, remaining_or_lockout_seconds: int)
         """
-        client = await self.get_client()
-        clean_email = email.strip().lower()
-        input_hash = hashlib.sha256(raw_otp.encode("utf-8")).hexdigest()
+        keys = self._otp_keys(email, purpose)
+        input_digest = self._compute_otp_digest(email, purpose, raw_otp)
 
-        otp_key = f"otp:{purpose}:{clean_email}"
-        res = await self._otp_verify_script(
-            keys=[otp_key],
-            args=[input_hash, settings.OTP_MAX_VERIFY_ATTEMPTS],
-            client=client
-        )
+        try:
+            client = await self.get_client()
+            res = await self._otp_verify_script(
+                keys=[keys["code"], keys["attempts"], keys["lockout"]],
+                args=[input_digest, settings.OTP_MAX_ATTEMPTS, settings.OTP_LOCKOUT_SECONDS],
+                client=client,
+            )
+        except Exception as e:
+            logger.error("redis_otp_verify_error", error=str(e), purpose=purpose)
+            raise AuthException(
+                status_code=503,
+                code="SERVICE_UNAVAILABLE",
+                message="Verification service is temporarily unavailable. Please try again later.",
+            )
 
-        status_code = res[0]
-        remaining = res[1]
+        status_code = int(res[0])
+        val = int(res[1])
 
         if status_code == 3:
-            return True, "VERIFIED", remaining
+            return True, "VERIFIED", 0
+        elif status_code == 4:
+            return False, "LOCKOUT_ACTIVE", val
         elif status_code == 0:
             return False, "EXPIRED_OR_NOT_FOUND", 0
         elif status_code == 1:
-            return False, "MAX_ATTEMPTS_EXCEEDED", 0
+            return False, "MAX_ATTEMPTS_EXCEEDED", val
         else:
-            return False, "INVALID_CODE", remaining
+            return False, "INVALID_CODE", val
 
     async def store_reset_auth_token(self, email: str, token: str, expiry_seconds: int = 600) -> None:
         """Single-use password reset authorization token issued upon OTP verification"""

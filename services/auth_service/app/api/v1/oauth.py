@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import httpx
 
 from app.core.config import settings
-from app.core.exceptions import AuthException, InvalidCredentialsException
+from app.core.exceptions import AuthException, InvalidCredentialsException, AccountDisabledException
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
@@ -132,6 +132,9 @@ async def google_callback(
                 role="user",
                 email_verified=True,
             )
+        else:
+            if not user.is_verified:
+                await repo.verify_user_email(user)
         # Link OAuth account
         await repo.create_oauth_account(
             user_id=user.id,
@@ -139,6 +142,9 @@ async def google_callback(
             provider_subject=sub,
             provider_email=email,
         )
+
+    if not user or not user.is_active:
+        raise AccountDisabledException()
 
     # 3. Create session and NeuroRead authentication cookies
     session = await repo.create_session(
