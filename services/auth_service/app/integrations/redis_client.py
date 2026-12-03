@@ -135,7 +135,18 @@ if not expected_digest then
     return {0, 0}
 end
 
-if expected_digest == input_digest then
+local function const_eq(a, b)
+    if #a ~= #b then
+        return false
+    end
+    local diff = 0
+    for i = 1, #a do
+        diff = bit.bor(diff, bit.bxor(string.byte(a, i), string.byte(b, i)))
+    end
+    return diff == 0
+end
+
+if const_eq(expected_digest, input_digest) then
     redis.call('DEL', code_key)
     redis.call('DEL', attempts_key)
     return {3, 0}
@@ -146,6 +157,7 @@ redis.call('EXPIRE', attempts_key, lockout_sec)
 
 if attempts >= max_attempts then
     redis.call('DEL', code_key)
+    redis.call('DEL', attempts_key)
     redis.call('SET', lockout_key, '1', 'EX', lockout_sec)
     return {1, lockout_sec}
 end
@@ -175,7 +187,7 @@ class RedisManager:
                 settings.resolved_redis_url,
                 encoding="utf-8",
                 decode_responses=True,
-                max_connections=20,
+                max_connections=128,
             )
             self._sliding_window_script = self._client.register_script(SLIDING_WINDOW_LUA)
             self._otp_send_script = self._client.register_script(OTP_SEND_LUA)
@@ -183,18 +195,21 @@ class RedisManager:
             self._otp_rollback_script = self._client.register_script(OTP_ROLLBACK_LUA)
         return self._client
 
+        
+
     @staticmethod
     def _otp_keys(email: str, purpose: str) -> Dict[str, str]:
         clean_email = email.strip().lower()
         clean_purpose = purpose.strip().lower()
+        ns_purpose = "email_verification" if clean_purpose == "verification" else clean_purpose
         identifier_hash = hashlib.sha256(clean_email.encode("utf-8")).hexdigest()[:32]
-        tag = f"{{{clean_purpose}:{identifier_hash}}}"
+        tag = f"{{{identifier_hash}}}"
         return {
-            "code": f"otp:{tag}:code",
-            "cooldown": f"otp:{tag}:cooldown",
-            "sends": f"otp:{tag}:sends",
-            "attempts": f"otp:{tag}:attempts",
-            "lockout": f"otp:{tag}:lockout",
+            "code": f"otp:{ns_purpose}:{tag}:code",
+            "cooldown": f"otp:{ns_purpose}:{tag}:cooldown",
+            "sends": f"otp:{ns_purpose}:{tag}:sends",
+            "attempts": f"otp:{ns_purpose}:{tag}:attempts",
+            "lockout": f"otp:{ns_purpose}:{tag}:lockout",
         }
 
     @staticmethod

@@ -103,6 +103,8 @@ class Settings(BaseSettings):
 
     @property
     def resolved_otp_secret(self) -> str:
+        if self.ENVIRONMENT.lower() == "production" and len(self.OTP_HASH_SECRET.strip()) < 32:
+            raise ValueError("OTP_HASH_SECRET must be set to a strong secret (>= 32 chars) in production.")
         return self.OTP_HASH_SECRET or self.SECRET_KEY
 
     # Rate Limiting Defaults

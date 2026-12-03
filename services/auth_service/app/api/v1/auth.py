@@ -35,7 +35,6 @@ router = APIRouter()
 
 @router.get("/csrf", response_model=CSRFResponse)
 async def get_csrf(request: Request, response: Response):
-    """Generates and sets signed CSRF token cookie and returns token in response body"""
     session_id = request.cookies.get("sid") or "anon"
     token = generate_csrf_token(session_id)
     response.set_cookie(
@@ -102,6 +101,7 @@ async def verify_email(
 @router.post(
     "/resend-otp",
     response_model=MessageResponse,
+    dependencies=[Depends(RateLimiter("otp_send_ip", limit=20, window_seconds=3600))]
 )
 async def resend_otp(
     req: ResendOtpRequest,
