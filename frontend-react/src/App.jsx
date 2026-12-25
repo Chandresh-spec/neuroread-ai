@@ -12,7 +12,6 @@ import PdfWorkflowSection from './components/PdfWorkflowSection';
 import CuriositySection from './components/CuriositySection';
 import MyFilesSection from './components/MyFilesSection';
 import BookstoreSection from './components/BookstoreSection';
-import AdminBookDashboard from './components/AdminBookDashboard';
 import LibrarySection from './components/LibrarySection';
 import SavedBooksSection from './components/SavedBooksSection';
 import HighlightsSection from './components/HighlightsSection';
@@ -450,13 +449,6 @@ export default function App() {
                   }}
                   onBookAction={(book, mode) => setBookActionTarget({ book, mode })}
                 />
-              ) : activeNav === 'bookstore' ? (
-                <BookstoreSection
-                  isAuthenticated={isAuthenticated}
-                  onRequireLogin={() => setIsLoginOpen(true)}
-                />
-              ) : activeNav === 'admin-books' ? (
-                <AdminBookDashboard onBack={() => handleNavChange('home')} />
               ) : activeNav === 'library' ? (
                 <LibrarySection onOpenReader={handleOpenReader} />
               ) : activeNav === 'my-files' ? (

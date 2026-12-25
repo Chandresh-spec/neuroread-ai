@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,9 +11,57 @@ import {
   X,
 } from 'lucide-react';
 import { libraryBooks, libraryGenres } from '../data/libraryBooksData';
+import { bookstoreApi } from '../utils/bookstoreApi';
+
+function mapStoreBookToLibrary(book) {
+  const isFree = Boolean(book.is_free);
+  const priceNum = Number(book.price || 0);
+  const estMinutes = Math.max(1, Math.round((book.page_count || 10) * 1.5));
+  return {
+    id: book.id,
+    slug: book.slug,
+    title: book.title,
+    author: book.author,
+    verified: true,
+    isFree,
+    price: priceNum,
+    priceLabel: isFree ? 'Free' : `₹${priceNum.toFixed(0)}`,
+    genre: book.category_name || 'General',
+    format: 'E-book',
+    readTime: `${estMinutes} min read`,
+    readingMinutes: estMinutes,
+    hasAudio: false,
+    shortChapters: (book.page_count || 0) <= 50,
+    notReadYet: true,
+    isPurchased: isFree,
+    description: book.description || '',
+    coverUrl: book.cover_url || null,
+    chapters: [{ number: 1, title: book.title, status: isFree ? 'Free' : 'Purchased' }],
+    paragraphs: [book.description || ''],
+    simplified: book.description || '',
+    structured: book.description || '',
+  };
+}
 
 export default function LibrarySection({ onOpenReader }) {
   const [books, setBooks] = useState(libraryBooks);
+
+  useEffect(() => {
+    let active = true;
+    bookstoreApi
+      .listPublicBooks()
+      .then((res) => {
+        if (active && Array.isArray(res)) {
+          setBooks(res.map(mapStoreBookToLibrary));
+        }
+      })
+      .catch(() => {
+        // Keep current list on network error
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [selectedBookId, setSelectedBookId] = useState(null);
   const [purchaseToast, setPurchaseToast] = useState('');
   const [searchQuery, setSearchQuery] = useState('');

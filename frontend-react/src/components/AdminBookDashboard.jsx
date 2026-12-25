@@ -10,6 +10,8 @@ import {
   Trash2,
   Edit3,
   Eye,
+  EyeOff,
+  Star,
   Upload,
   ArrowLeft,
   AlertCircle,
@@ -344,7 +346,7 @@ export default function AdminBookDashboard({ onBack }) {
               <option value="PENDING_REVIEW">Pending Review</option>
               <option value="DRAFT">Draft</option>
               <option value="CHANGES_REQUESTED">Changes Requested</option>
-              <option value="UNPUBLISHED">Unpublished</option>
+              <option value="UNPUBLISHED">Hidden (Unpublished)</option>
               <option value="REJECTED">Rejected</option>
             </select>
             <select
@@ -419,12 +421,28 @@ export default function AdminBookDashboard({ onBack }) {
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              title={book.is_featured ? 'Remove from Featured' : 'Mark as Featured'}
+                              onClick={async () => {
+                                try {
+                                  await bookstoreApi.updateBook(book.id, { is_featured: !book.is_featured });
+                                  flash(book.is_featured ? 'Removed from Featured.' : 'Marked as Featured.');
+                                  loadData();
+                                } catch (err) {
+                                  setError(err?.message || 'Could not update featured state.');
+                                }
+                              }}
+                              className={`p-1.5 rounded-lg hover:bg-amber-50 ${book.is_featured ? 'text-amber-500' : 'text-neutral-400'}`}
+                            >
+                              <Star className={`w-4 h-4 ${book.is_featured ? 'fill-amber-400' : ''}`} />
+                            </button>
                             <button type="button" title="Review" onClick={() => openReview(book)} className="p-1.5 rounded-lg hover:bg-[#EFEBFD] text-[#4B3AE8]"><Eye className="w-4 h-4" /></button>
                             <button type="button" title="Edit" onClick={() => openEditForm(book)} className="p-1.5 rounded-lg hover:bg-[#F4F4F5] text-[#52525B]"><Edit3 className="w-4 h-4" /></button>
                             {book.status !== 'PUBLISHED' ? (
-                              <button type="button" title="Publish" onClick={() => setConfirmAction({ type: 'publish', book })} className="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-600"><CheckCircle2 className="w-4 h-4" /></button>
+                              <button type="button" title={book.status === 'UNPUBLISHED' ? 'Unhide (Publish)' : 'Publish'} onClick={() => setConfirmAction({ type: 'publish', book })} className="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-600"><CheckCircle2 className="w-4 h-4" /></button>
                             ) : (
-                              <button type="button" title="Unpublish" onClick={() => setConfirmAction({ type: 'unpublish', book })} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-600"><Clock className="w-4 h-4" /></button>
+                              <button type="button" title="Hide (Unpublish)" onClick={() => setConfirmAction({ type: 'unpublish', book })} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-600"><EyeOff className="w-4 h-4" /></button>
                             )}
                             <button type="button" title="Delete" onClick={() => setConfirmAction({ type: 'delete', book })} className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600"><Trash2 className="w-4 h-4" /></button>
                           </div>
