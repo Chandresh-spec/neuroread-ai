@@ -7,10 +7,9 @@ def _signed_cover_url(obj: Book) -> str | None:
     if not obj.cover_object_key:
         return None
     try:
-        return s3_service.create_presigned_download_url(
+        return s3_service.create_cover_url(
             object_key=obj.cover_object_key,
             download_filename=f"{obj.slug}-cover",
-            inline=True,
             expires_in=1800,
         )
     except Exception:

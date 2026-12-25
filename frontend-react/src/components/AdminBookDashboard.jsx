@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { bookstoreApi } from '../utils/bookstoreApi';
+import { BOOK_CATEGORIES } from '../data/libraryBooksData';
 
 const STATUS_STYLES = {
   PUBLISHED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -46,7 +47,7 @@ const EMPTY_FORM = {
   subtitle: '',
   author: '',
   description: '',
-  category_name: 'Self-Help',
+  category_name: 'Fiction',
   isbn: '',
   language: 'English',
   publication_date: '',
@@ -886,11 +887,16 @@ export default function AdminBookDashboard({ onBack }) {
               <input value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} className="w-full px-3 py-2 text-sm rounded-xl border border-[#E5E5EA]" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#141416] mb-1">Category</label>
-              <input value={form.category_name} onChange={(e) => setForm({ ...form, category_name: e.target.value })} list="book-categories" className="w-full px-3 py-2 text-sm rounded-xl border border-[#E5E5EA]" />
-              <datalist id="book-categories">
-                {categories.map((c) => <option key={c.id} value={c.name} />)}
-              </datalist>
+              <label className="block text-xs font-semibold text-[#141416] mb-1">Category *</label>
+              <select
+                value={form.category_name}
+                onChange={(e) => setForm({ ...form, category_name: e.target.value })}
+                className="w-full px-3 py-2 text-sm rounded-xl border border-[#E5E5EA] bg-white focus:outline-none focus:border-[#4B3AE8]"
+              >
+                {Array.from(new Set([...BOOK_CATEGORIES, form.category_name].filter(Boolean))).map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#141416] mb-1">ISBN (optional)</label>

@@ -104,18 +104,41 @@ class S3Service:
         download_filename: str,
         inline: bool = False,
         expires_in: Optional[int] = None,
+        response_cache_control: Optional[str] = None,
     ) -> str:
         ttl = expires_in or settings.S3_PRESIGNED_DOWNLOAD_TTL
         disposition = "inline" if inline else "attachment"
         safe_name = sanitize_filename(download_filename)
+        params: Dict[str, Any] = {
+            "Bucket": settings.AWS_S3_BUCKET,
+            "Key": object_key,
+            "ResponseContentDisposition": f'{disposition}; filename="{safe_name}"',
+        }
+        if response_cache_control:
+            params["ResponseCacheControl"] = response_cache_control
         return self.client.generate_presigned_url(
             "get_object",
-            Params={
-                "Bucket": settings.AWS_S3_BUCKET,
-                "Key": object_key,
-                "ResponseContentDisposition": f'{disposition}; filename="{safe_name}"',
-            },
+            Params=params,
             ExpiresIn=ttl,
+        )
+
+    def create_cover_url(
+        self,
+        object_key: str,
+        download_filename: str,
+        expires_in: int = 1800,
+    ) -> str:
+        """Use CloudFront CDN when configured for stable cacheable URLs; otherwise presigned S3 with Cache-Control."""
+        cdn_domain = getattr(settings, "AWS_CLOUDFRONT_DOMAIN", None)
+        if cdn_domain:
+            domain = cdn_domain.replace("https://", "").replace("http://", "").rstrip("/")
+            return f"https://{domain}/{object_key.lstrip('/')}"
+        return self.create_presigned_download_url(
+            object_key=object_key,
+            download_filename=download_filename,
+            inline=True,
+            expires_in=expires_in,
+            response_cache_control="public, max-age=1800",
         )
 
     def head_object(self, object_key: str) -> Dict[str, Any]:

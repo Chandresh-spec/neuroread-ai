@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,6 +12,50 @@ import {
 } from 'lucide-react';
 import { libraryBooks, libraryGenres } from '../data/libraryBooksData';
 import { bookstoreApi } from '../utils/bookstoreApi';
+
+function LibraryCover({ src, alt, className = '' }) {
+  const [status, setStatus] = useState(src ? 'loading' : 'error');
+  const imgRef = useRef(null);
+
+  useEffect(() => {
+    if (!src) {
+      setStatus('error');
+      return;
+    }
+    const img = imgRef.current;
+    if (img && img.complete) {
+      setStatus(img.naturalWidth > 0 ? 'loaded' : 'error');
+    } else {
+      setStatus('loading');
+    }
+  }, [src]);
+
+  if (!src || status === 'error') {
+    return null;
+  }
+
+  return (
+    <>
+      {status === 'loading' && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 animate-pulse bg-gradient-to-br from-white/10 via-white/25 to-white/5"
+        />
+      )}
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        loading="lazy"
+        onLoad={() => setStatus('loaded')}
+        onError={() => setStatus('error')}
+        className={`${className} transition-opacity duration-300 ${
+          status === 'loaded' ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+    </>
+  );
+}
 
 function mapStoreBookToLibrary(book) {
   const isFree = Boolean(book.is_free);
@@ -128,7 +172,10 @@ export default function LibrarySection({ onOpenReader }) {
         if (!matchesQuery) return false;
       }
 
-      if (selectedGenre !== 'All genres' && book.genre !== selectedGenre) {
+      if (
+        selectedGenre !== 'All genres' &&
+        (book.genre || '').trim().toLowerCase() !== selectedGenre.trim().toLowerCase()
+      ) {
         return false;
       }
 
@@ -405,7 +452,7 @@ export default function LibrarySection({ onOpenReader }) {
 
         <div className="bg-white border border-[#E5DFD3] rounded-3xl p-5 sm:p-8 flex flex-col md:flex-row items-start gap-6 sm:gap-10 shadow-2xs">
           <div className="relative w-48 sm:w-64 h-64 sm:h-80 rounded-2xl overflow-hidden bg-[#193B32] text-white p-5 sm:p-6 flex items-end shadow-lg flex-shrink-0">
-            <img src={`./covers/${selectedBook.id}.jpg`} alt={selectedBook.title} onError={(e) => { e.currentTarget.style.display = 'none'; }} className="absolute inset-0 w-full h-full object-cover" />
+            <LibraryCover src={selectedBook.coverUrl || `./covers/${selectedBook.id}.jpg`} alt={selectedBook.title} className="absolute inset-0 w-full h-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" aria-hidden="true" />
             <h2 className="relative z-10 font-editorial text-xl sm:text-2xl font-bold tracking-tight leading-snug text-white">
               {selectedBook.title}
@@ -633,7 +680,7 @@ export default function LibrarySection({ onOpenReader }) {
                       className="relative h-28 sm:h-32 rounded-xl overflow-hidden p-3.5 flex items-end mb-3 transition-transform group-hover:scale-[1.01]"
                       style={{ backgroundColor: palette.bg, color: palette.text }}
                     >
-                      <img src={`./covers/${book.id}.jpg`} alt={book.title} loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                      <LibraryCover src={book.coverUrl || `./covers/${book.id}.jpg`} alt={book.title} className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none" aria-hidden="true" />
 
 <h3 className="relative z-10 text-sm sm:text-[15px] font-bold leading-snug tracking-tight line-clamp-2 text-white">

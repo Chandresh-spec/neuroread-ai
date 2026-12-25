@@ -32,6 +32,7 @@ from storage.views.book_views import (
     StoreBookReadView,
     StoreCategoriesView,
     StoreFeaturedBooksView,
+    StoreTrendingBooksView,
 )
 
 urlpatterns = [
@@ -67,6 +68,7 @@ urlpatterns = [
     path("admin/books/<uuid:book_id>/unpublish/", AdminBookWorkflowView.as_view(action_type="unpublish"), name="admin-book-unpublish"),
     path("admin/books/<uuid:book_id>/reject/", AdminBookWorkflowView.as_view(action_type="reject"), name="admin-book-reject"),
     # Public Bookstore APIs
+    path("store/books/trending/", StoreTrendingBooksView.as_view(), name="store-books-trending"),
     path("store/books/featured/", StoreFeaturedBooksView.as_view(), name="store-books-featured"),
     path("store/books/categories/", StoreCategoriesView.as_view(), name="store-books-categories"),
     path("store/books/", StoreBookListView.as_view(), name="store-books-list"),

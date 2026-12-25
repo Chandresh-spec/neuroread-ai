@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Bookmark, ChevronLeft, ChevronRight } from 'lucide-react';
 import HomeBookCover from './HomeBookCover';
 import { trendingCategories } from '../data/homeBooksData';
@@ -15,39 +16,33 @@ function mapCategorySlug(categoryName = '') {
 export default function TrendingSection({ onSelectBook, onBookAction, onExploreAll }) {
   const [activeCategory, setActiveCategory] = useState('for-you');
   const [bookmarks, setBookmarks] = useState({});
-  const [books, setBooks] = useState([]);
   const scrollContainerRef = useRef(null);
 
-  useEffect(() => {
-    let active = true;
-    bookstoreApi
-      .listPublicBooks()
-      .then((res) => {
-        if (!active || !Array.isArray(res)) return;
-        const mapped = res
-          .filter((b) => !b.section || b.section === 'trending' || b.is_featured || b.badge)
-          .map((b) => ({
-            id: b.id,
-            slug: b.slug,
-            title: b.title,
-            author: b.author,
-            badge: b.badge || '',
-            categoryId: mapCategorySlug(b.category_name),
-            genre: b.category_name || 'General',
-            isFree: Boolean(b.is_free),
-            buyPrice: Number(b.price || 0),
-            rentPrice: Number(b.rent_price || 0),
-            rating: Number(b.rating || 0),
-            synopsis: b.description || '',
-            coverUrl: b.cover_url || null,
-          }));
-        setBooks(mapped);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { data: books = [] } = useQuery({
+    queryKey: ['trending-books'],
+    queryFn: async () => {
+      const res = await bookstoreApi.getTrendingBooks();
+      if (!Array.isArray(res)) return [];
+      return res.map((b) => ({
+        id: b.id,
+        slug: b.slug,
+        title: b.title,
+        author: b.author,
+        badge: b.badge || '',
+        categoryId: mapCategorySlug(b.category_name),
+        genre: b.category_name || 'General',
+        isFree: Boolean(b.is_free),
+        buyPrice: Number(b.price || 0),
+        rentPrice: Number(b.rent_price || 0),
+        rating: Number(b.rating || 0),
+        synopsis: b.description || '',
+        coverUrl: b.cover_url || null,
+      }));
+    },
+    staleTime: 10 * 60 * 1000, // 10 minutes
+    gcTime: 30 * 60 * 1000, // 30 minutes
+    refetchOnWindowFocus: false,
+  });
 
   const toggleBookmark = (e, id) => {
     e.stopPropagation();

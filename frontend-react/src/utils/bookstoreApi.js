@@ -40,6 +40,7 @@ export const bookstoreApi = {
     if (sort) params.set('sort', sort);
     return request(`/api/store/books/?${params.toString()}`);
   },
+  getTrendingBooks: () => request('/api/store/books/trending/'),
   getFeaturedBooks: () => request('/api/store/books/featured/'),
   getCategories: () => request('/api/store/books/categories/'),
   getPublicBook: (slug) => request(`/api/store/books/${slug}/`),

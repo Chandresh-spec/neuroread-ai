@@ -20,6 +20,11 @@ from storage.serializers.book import (
     BookUploadUrlSerializer,
     PublicBookSerializer,
 )
+from storage.services.cache_service import (
+    get_trending_books_cache,
+    invalidate_trending_books_cache,
+    set_trending_books_cache,
+)
 from storage.services.s3_service import build_book_object_key, s3_service, sanitize_filename
 
 logger = logging.getLogger(__name__)
@@ -29,14 +34,26 @@ MAX_COVER_BYTES = 10 * 1024 * 1024
 MAX_BOOK_PDF_BYTES = 200 * 1024 * 1024
 
 DEFAULT_CATEGORIES = [
-    "Self-Help",
-    "Productivity",
-    "Psychology",
-    "Science & Tech",
     "Fiction",
-    "Education",
-    "Business",
-    "Biography",
+    "Non-Fiction",
+    "Biography & Memoir",
+    "Self-Help & Personal Development",
+    "Business & Finance",
+    "Education & Textbooks",
+    "Science & Mathematics",
+    "Technology & Computers",
+    "History & Archaeology",
+    "Philosophy & Psychology",
+    "Health, Fitness & Medicine",
+    "Religion & Spirituality",
+    "Poetry & Literary Collections",
+    "Arts, Music & Photography",
+    "Politics, Law & Social Sciences",
+    "Children & Young Readers",
+    "Young Adult (YA)",
+    "Comics, Manga & Graphic Novels",
+    "Travel, Nature & Geography",
+    "Lifestyle, Hobbies & Reference",
 ]
 
 
@@ -140,6 +157,7 @@ class AdminBookDetailView(APIView):
             action="BOOK_UPDATED",
             note="Updated book metadata",
         )
+        transaction.on_commit(invalidate_trending_books_cache)
         return Response(AdminBookSerializer(updated).data)
 
     def delete(self, request, book_id):
@@ -158,6 +176,7 @@ class AdminBookDetailView(APIView):
                     payload={"object_key": book.pdf_object_key},
                 )
             book.delete()
+            transaction.on_commit(invalidate_trending_books_cache)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -242,6 +261,7 @@ class AdminBookConfirmUploadView(APIView):
             action=f"{kind.upper()}_UPLOADED",
             note=f"Uploaded {kind} ({actual_size} bytes)",
         )
+        transaction.on_commit(invalidate_trending_books_cache)
         return Response(AdminBookSerializer(book).data)
 
 
@@ -293,6 +313,7 @@ class AdminBookWorkflowView(APIView):
                 action=f"BOOK_{self.action_type.upper()}",
                 note=note or f"Status changed to {book.status}",
             )
+            transaction.on_commit(invalidate_trending_books_cache)
 
         return Response(AdminBookSerializer(book).data)
 
@@ -325,6 +346,33 @@ class StoreBookListView(APIView):
         }
         qs = qs.order_by(order_map.get(sort, "-published_at"))
         return Response(PublicBookSerializer(qs, many=True).data)
+
+
+class StoreTrendingBooksView(APIView):
+    """Cached trending books endpoint backed by Redis (trending_books:v1, TTL 600s)."""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        cached = get_trending_books_cache()
+        if cached is not None:
+            response = Response(cached)
+            response["X-Cache"] = "HIT"
+            response["Cache-Control"] = "public, max-age=60"
+            return response
+
+        qs = (
+            Book.objects.select_related("category")
+            .filter(status=Book.Status.PUBLISHED)
+            .filter(Q(section="trending") | Q(section="") | Q(is_featured=True) | ~Q(badge=""))
+            .order_by("-published_at")
+        )
+        data = PublicBookSerializer(qs, many=True).data
+        set_trending_books_cache(data)
+
+        response = Response(data)
+        response["X-Cache"] = "MISS"
+        response["Cache-Control"] = "public, max-age=60"
+        return response
 
 
 class StoreFeaturedBooksView(APIView):
