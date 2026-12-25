@@ -1,10 +1,8 @@
-version: '3.8'
-
 services:
   # ── 1. NGINX API Gateway (Only Public Port 80) ──────────────────────────────
   nginx:
     image: nginx:alpine
-    container_name: neuroread_auth_serviceneuroread_nginx
+    container_name: neuroread_nginx
     restart: unless-stopped
     ports:
       - "80:80"
@@ -12,6 +10,7 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - auth_service
+      - storage_service
       - frontend
     networks:
       - neuroread_public
@@ -22,13 +21,12 @@ services:
     build:
       context: ./frontend-react
       dockerfile: Dockerfile
-    container_name: neuroread_auth_serviceneuroread_frontend
+    container_name: neuroread_frontend
     restart: unless-stopped
     networks:
-      - neuroread_public
       - neuroread_internal
 
-  # ── 3. FastAPI Auth Microservice (Private Network) ───────────────────────────
+  # ── 3. FastAPI Auth Microservice ────────────────────────────────────────────
   auth_service:
     build:
       context: ./services/auth_service
@@ -68,10 +66,108 @@ services:
       retries: 3
       start_period: 10s
 
-  # ── 4. PostgreSQL 16+ Database (Private Network) ─────────────────────────────
+  # ── 4. Django Cloud Storage & Document Management Service ───────────────────
+  storage_service:
+    build:
+      context: ./services/storage_service
+      dockerfile: Dockerfile
+    container_name: neuroread_storage_service
+    restart: unless-stopped
+    environment:
+      - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-change-me-in-production-storage-secret}
+      - DJANGO_DEBUG=${DJANGO_DEBUG:-false}
+      - DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,storage_service
+      - STORAGE_DB_NAME=${STORAGE_DB_NAME:-neuroread_storage}
+      - STORAGE_DB_USER=neuroread
+      - STORAGE_DB_PASSWORD=neuroread_secure_password
+      - STORAGE_DB_HOST=auth_postgres
+      - STORAGE_DB_PORT=5432
+      - REDIS_URL=redis://redis:6379/1
+      - CELERY_BROKER_URL=redis://redis:6379/2
+      - CELERY_RESULT_BACKEND=redis://redis:6379/3
+      - AUTH_JWKS_URL=http://auth_service:8000/.well-known/jwks.json
+      - AWS_REGION=${AWS_REGION:-us-east-1}
+      - AWS_S3_BUCKET=${AWS_S3_BUCKET:-neuroread-documents-dev}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+    depends_on:
+      auth_postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      auth_service:
+        condition: service_healthy
+    networks:
+      - neuroread_public
+      - neuroread_internal
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health/live/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # ── 5. Celery Worker (Document Validation, S3 Cleanup, Outbox) ──────────────
+  celery_worker:
+    build:
+      context: ./services/storage_service
+      dockerfile: Dockerfile
+    container_name: neuroread_celery_worker
+    restart: unless-stopped
+    command: ["celery", "-A", "storage_project", "worker", "--loglevel=info", "--concurrency=2"]
+    environment:
+      - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-change-me-in-production-storage-secret}
+      - STORAGE_DB_NAME=${STORAGE_DB_NAME:-neuroread_storage}
+      - STORAGE_DB_USER=neuroread
+      - STORAGE_DB_PASSWORD=neuroread_secure_password
+      - STORAGE_DB_HOST=auth_postgres
+      - STORAGE_DB_PORT=5432
+      - REDIS_URL=redis://redis:6379/1
+      - CELERY_BROKER_URL=redis://redis:6379/2
+      - CELERY_RESULT_BACKEND=redis://redis:6379/3
+      - AWS_REGION=${AWS_REGION:-us-east-1}
+      - AWS_S3_BUCKET=${AWS_S3_BUCKET:-neuroread-documents-dev}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+    depends_on:
+      auth_postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - neuroread_public
+      - neuroread_internal
+
+  # ── 6. Celery Beat Scheduler ────────────────────────────────────────────────
+  celery_beat:
+    build:
+      context: ./services/storage_service
+      dockerfile: Dockerfile
+    container_name: neuroread_celery_beat
+    restart: unless-stopped
+    command: ["celery", "-A", "storage_project", "beat", "--loglevel=info"]
+    environment:
+      - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-change-me-in-production-storage-secret}
+      - STORAGE_DB_NAME=${STORAGE_DB_NAME:-neuroread_storage}
+      - STORAGE_DB_USER=neuroread
+      - STORAGE_DB_PASSWORD=neuroread_secure_password
+      - STORAGE_DB_HOST=auth_postgres
+      - STORAGE_DB_PORT=5432
+      - REDIS_URL=redis://redis:6379/1
+      - CELERY_BROKER_URL=redis://redis:6379/2
+      - CELERY_RESULT_BACKEND=redis://redis:6379/3
+    depends_on:
+      auth_postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - neuroread_internal
+
+  # ── 7. PostgreSQL 16+ Database (Private Network) ────────────────────────────
   auth_postgres:
     image: postgres:16-alpine
-    container_name: neuroread_auth_serviceneuroread_postgres
+    container_name: neuroread_postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: neuroread_auth
@@ -88,10 +184,10 @@ services:
       retries: 5
       start_period: 10s
 
-  # ── 5. Redis Service (Private Network) ──────────────────────────────────────
+  # ── 8. Redis Service (Private Network) ──────────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: neuroread_auth_serviceneuroread_redis
+    container_name: neuroread_redis
     restart: unless-stopped
     volumes:
       - redis_data:/data

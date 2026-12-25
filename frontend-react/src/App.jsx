@@ -34,6 +34,29 @@ import { INITIAL_SAVED_ITEMS, INITIAL_HIGHLIGHTS } from './data/userCollections'
 import { initialUserFiles } from './data/filesData';
 import { INITIAL_NOTIFICATIONS } from './data/notificationsData';
 import { authApi } from './utils/apiClient';
+import { storageApi } from './utils/storageApi';
+
+function mapBackendDocument(doc) {
+  const bytes = doc.size_bytes || 0;
+  const size =
+    bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const createdMs = doc.created_at ? new Date(doc.created_at).getTime() : Date.now();
+  return {
+    id: doc.id,
+    name: doc.display_name || doc.original_filename,
+    format: doc.file_extension || 'pdf',
+    size,
+    sizeBytes: bytes,
+    uploadedAt: doc.created_at ? new Date(doc.created_at).toLocaleDateString() : 'Uploaded just now',
+    timestamp: createdMs,
+    tags: [(doc.file_extension || 'pdf').toUpperCase(), doc.status === 'AVAILABLE' ? 'Ready' : doc.status],
+    progressPercent: doc.reading_progress ? Math.round(Number(doc.reading_progress.progress_percentage)) : null,
+    isBookmarked: Boolean(doc.is_bookmarked),
+    status: doc.status,
+  };
+}
 
 const INITIAL_PROFILE = {
   displayName: 'Alex Morgan',
@@ -63,7 +86,7 @@ export default function App() {
   // Shared Library Collections
   const [savedItems, setSavedItems] = useState(INITIAL_SAVED_ITEMS);
   const [highlights, setHighlights] = useState(INITIAL_HIGHLIGHTS);
-  const [userFiles, setUserFiles] = useState(initialUserFiles);
+  const [userFiles, setUserFiles] = useState([]);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
 
   // Accessibility & Preferences State
@@ -109,6 +132,14 @@ export default function App() {
             email: user.email || prev.email,
           }));
           setIsAuthenticated(true);
+          try {
+            const res = await storageApi.listFiles({ pageSize: 50 });
+            if (isMounted && Array.isArray(res?.results)) {
+              setUserFiles(res.results.map(mapBackendDocument));
+            }
+          } catch {
+            // Keep existing list if storage service is unavailable
+          }
         }
       } catch (err) {
         // Unauthenticated or expired session

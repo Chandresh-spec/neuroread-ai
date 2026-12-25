@@ -18,6 +18,16 @@ import {
   Upload,
 } from 'lucide-react';
 import { initialUserFiles } from '../data/filesData';
+import { storageApi } from '../utils/storageApi';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function formatBytesLabel(bytes = 0) {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
 
 const ITEMS_PER_PAGE = 6;
 
@@ -48,7 +58,7 @@ export default function MyFilesSection({
   onOpenAudio,
   onOpenUpload,
 }) {
-  const [localFiles, setLocalFiles] = useState(initialUserFiles);
+  const [localFiles, setLocalFiles] = useState([]);
   const files = controlledFiles ?? localFiles;
   const setFiles = onUpdateFiles ?? setLocalFiles;
 
@@ -60,6 +70,18 @@ export default function MyFilesSection({
   const [currentPage, setCurrentPage] = useState(1);
   const [dragActive, setDragActive] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
+  const [quota, setQuota] = useState(null);
+
+  const refreshQuota = () => {
+    storageApi
+      .getQuota()
+      .then((data) => setQuota(data))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshQuota();
+  }, [files.length]);
 
   const sortRef = useRef(null);
 
@@ -100,20 +122,29 @@ export default function MyFilesSection({
   }, [files]);
 
   const storageStats = useMemo(() => {
-    const baseInitialBytes = initialUserFiles.reduce((acc, f) => acc + (f.sizeBytes || 0), 0);
-    const currentBytes = files.reduce((acc, f) => acc + (f.sizeBytes || 0), 0);
-    const deltaGb = (currentBytes - baseInitialBytes) / (1024 * 1024 * 1024);
-    const totalGb = 5.0;
-    const usedGb = Math.min(totalGb, Math.max(0.1, Number((1.2 + deltaGb).toFixed(2))));
-    const freeGb = Math.max(0, Number((totalGb - usedGb).toFixed(1)));
-    const usedPercent = Math.min(100, Math.round((usedGb / totalGb) * 100));
+    if (quota) {
+      const total = quota.total_bytes || 500 * 1024 * 1024;
+      const used = quota.used_bytes || 0;
+      const reserved = quota.reserved_bytes || 0;
+      const available = Math.max(0, total - used - reserved);
+      const usedPercent = total > 0 ? Math.min(100, Math.round(((used + reserved) / total) * 100)) : 0;
+      return {
+        usedLabel: formatBytesLabel(used),
+        freeLabel: formatBytesLabel(available),
+        totalLabel: formatBytesLabel(total),
+        usedPercent,
+      };
+    }
+    const total = 500 * 1024 * 1024;
+    const used = files.reduce((acc, f) => acc + (f.sizeBytes || 0), 0);
+    const available = Math.max(0, total - used);
     return {
-      usedLabel: usedGb.toFixed(1),
-      freeLabel: freeGb.toFixed(1),
-      totalLabel: totalGb.toFixed(0),
-      usedPercent,
+      usedLabel: formatBytesLabel(used),
+      freeLabel: formatBytesLabel(available),
+      totalLabel: formatBytesLabel(total),
+      usedPercent: Math.min(100, Math.round((used / total) * 100)),
     };
-  }, [files]);
+  }, [quota, files]);
 
   const filteredFiles = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -162,9 +193,21 @@ export default function MyFilesSection({
     );
   };
 
-  const handleDeleteFile = (e, id) => {
+  const handleDeleteFile = async (e, id) => {
     e.stopPropagation();
     setActiveMenuId(null);
+    if (UUID_RE.test(String(id))) {
+      try {
+        await storageApi.deleteFile(id);
+        setFiles((prev) => prev.filter((f) => f.id !== id));
+        setStatusNotice('File deleted from cloud storage.');
+        refreshQuota();
+      } catch (err) {
+        setStatusNotice(err?.message || 'Could not delete file. Please try again.');
+      }
+      setTimeout(() => setStatusNotice(''), 3500);
+      return;
+    }
     setFiles((prev) => prev.filter((f) => f.id !== id));
   };
 
@@ -254,9 +297,9 @@ export default function MyFilesSection({
       <div className="bg-white border border-[#E5E5EA] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
         <span className="text-xs text-[#64606E] whitespace-nowrap">
           <strong className="font-bold text-[#141416] tabular-nums">
-            {storageStats.usedLabel} GB
+            {storageStats.usedLabel}
           </strong>{' '}
-          of {storageStats.totalLabel} GB used
+          of {storageStats.totalLabel} used
         </span>
 
         <div className="flex-1 h-1.5 bg-[#ECECF2] rounded-full overflow-hidden">
@@ -267,7 +310,7 @@ export default function MyFilesSection({
         </div>
 
         <span className="text-xs text-[#64606E] whitespace-nowrap tabular-nums">
-          {storageStats.freeLabel} GB free
+          {storageStats.freeLabel} free
         </span>
       </div>
 

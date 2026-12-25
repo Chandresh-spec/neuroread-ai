@@ -1,5 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, X, FileText, CheckCircle2, AlertCircle } from 'lucide-react';
+import { storageApi } from '../utils/storageApi';
+
+const MIME_BY_EXT = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain',
+  epub: 'application/epub+zip',
+  md: 'text/plain',
+};
+
+function formatFileSize(bytes = 0) {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export default function AddFileModal({ isOpen, onClose, onFileAdded }) {
   const [dragActive, setDragActive] = useState(false);
@@ -8,22 +24,19 @@ export default function AddFileModal({ isOpen, onClose, onFileAdded }) {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState(null);
 
-  const intervalRef = useRef(null);
-  const timeoutRef = useRef(null);
-
-  const clearTimers = () => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-  };
+  const abortRef = useRef(null);
+  const activeSessionRef = useRef(null);
 
   const resetAndClose = () => {
-    clearTimers();
+    if (abortRef.current) {
+      abortRef.current();
+      abortRef.current = null;
+    }
+    if (activeSessionRef.current) {
+      const sid = activeSessionRef.current;
+      activeSessionRef.current = null;
+      storageApi.abortUpload(sid).catch(() => {});
+    }
     setDragActive(false);
     setSelectedFile(null);
     setUploading(false);
@@ -33,7 +46,9 @@ export default function AddFileModal({ isOpen, onClose, onFileAdded }) {
   };
 
   useEffect(() => {
-    return () => clearTimers();
+    return () => {
+      if (abortRef.current) abortRef.current();
+    };
   }, []);
 
   if (!isOpen) return null;
@@ -74,44 +89,71 @@ export default function AddFileModal({ isOpen, onClose, onFileAdded }) {
     setSelectedFile(file);
   };
 
-  const handleUpload = () => {
+  const handleUpload = async () => {
     if (!selectedFile || uploading) return;
-    clearTimers();
     setUploading(true);
-    setProgress(20);
+    setError(null);
+    setProgress(5);
 
     const fileToUpload = selectedFile;
-    // Simulated smooth upload progress
-    intervalRef.current = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(intervalRef.current);
-          intervalRef.current = null;
-          timeoutRef.current = setTimeout(() => {
-            timeoutRef.current = null;
-            if (onFileAdded) {
-              const ext = fileToUpload.name.split('.').pop()?.toLowerCase() || 'pdf';
-              onFileAdded({
-                id: `upload-${Date.now()}`,
-                name: fileToUpload.name,
-                title: fileToUpload.name.replace(/\.[^/.]+$/, ''),
-                format: ext === 'md' ? 'txt' : ext,
-                author: 'Uploaded by you',
-                type: 'E-book',
-                sizeBytes: fileToUpload.size,
-                size:
-                  fileToUpload.size >= 1024 * 1024
-                    ? `${(fileToUpload.size / (1024 * 1024)).toFixed(1)} MB`
-                    : `${Math.max(1, Math.round(fileToUpload.size / 1024))} KB`,
-              });
-            }
-            resetAndClose();
-          }, 400);
-          return 100;
-        }
-        return prev + 25;
+    const ext = fileToUpload.name.split('.').pop()?.toLowerCase() || 'pdf';
+    const mimeType = fileToUpload.type || MIME_BY_EXT[ext] || 'application/octet-stream';
+    const uploadFilename = ext === 'md' ? fileToUpload.name.replace(/\.md$/i, '.txt') : fileToUpload.name;
+
+    try {
+      const idempotencyKey =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+      const initData = await storageApi.initiateUpload({
+        filename: uploadFilename,
+        mimeType,
+        fileSizeBytes: fileToUpload.size,
+        idempotencyKey,
       });
-    }, 200);
+
+      activeSessionRef.current = initData.upload_session_id;
+      setProgress(15);
+
+      await storageApi.uploadToS3({
+        upload: initData.upload,
+        file: fileToUpload,
+        onProgress: (pct) => setProgress(15 + Math.round(pct * 0.75)),
+        onAbortRef: abortRef,
+      });
+
+      setProgress(95);
+      const doc = await storageApi.completeUpload(initData.upload_session_id);
+      activeSessionRef.current = null;
+      abortRef.current = null;
+      setProgress(100);
+
+      if (onFileAdded) {
+        onFileAdded({
+          id: doc.id,
+          name: doc.display_name || fileToUpload.name,
+          title: (doc.display_name || fileToUpload.name).replace(/\.[^/.]+$/, ''),
+          format: doc.file_extension || (ext === 'md' ? 'txt' : ext),
+          author: 'Uploaded by you',
+          type: 'E-book',
+          sizeBytes: doc.size_bytes || fileToUpload.size,
+          size: formatFileSize(doc.size_bytes || fileToUpload.size),
+          status: doc.status,
+        });
+      }
+      resetAndClose();
+    } catch (err) {
+      if (activeSessionRef.current) {
+        const sid = activeSessionRef.current;
+        activeSessionRef.current = null;
+        storageApi.abortUpload(sid).catch(() => {});
+      }
+      abortRef.current = null;
+      setUploading(false);
+      setProgress(0);
+      setError(err?.message || 'Upload failed. Please sign in and try again.');
+    }
   };
 
   return (
