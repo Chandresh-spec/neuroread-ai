@@ -1,12 +1,53 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { ArrowRight, Bookmark, ChevronLeft, ChevronRight } from 'lucide-react';
 import HomeBookCover from './HomeBookCover';
-import { trendingCategories, trendingBooks } from '../data/homeBooksData';
+import { trendingCategories } from '../data/homeBooksData';
+import { bookstoreApi } from '../utils/bookstoreApi';
+
+function mapCategorySlug(categoryName = '') {
+  const n = categoryName.toLowerCase();
+  if (n.includes('fiction')) return 'fiction';
+  if (n.includes('mind') || n.includes('wellbeing') || n.includes('psych')) return 'mind-wellbeing';
+  if (n.includes('creativ')) return 'creativity';
+  return 'personal-growth';
+}
 
 export default function TrendingSection({ onSelectBook, onBookAction, onExploreAll }) {
   const [activeCategory, setActiveCategory] = useState('for-you');
-  const [bookmarks, setBookmarks] = useState({ 'psychology-of-money': true });
+  const [bookmarks, setBookmarks] = useState({});
+  const [books, setBooks] = useState([]);
   const scrollContainerRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    bookstoreApi
+      .listPublicBooks()
+      .then((res) => {
+        if (!active || !Array.isArray(res)) return;
+        const mapped = res
+          .filter((b) => !b.section || b.section === 'trending' || b.is_featured || b.badge)
+          .map((b) => ({
+            id: b.id,
+            slug: b.slug,
+            title: b.title,
+            author: b.author,
+            badge: b.badge || '',
+            categoryId: mapCategorySlug(b.category_name),
+            genre: b.category_name || 'General',
+            isFree: Boolean(b.is_free),
+            buyPrice: Number(b.price || 0),
+            rentPrice: Number(b.rent_price || 0),
+            rating: Number(b.rating || 0),
+            synopsis: b.description || '',
+            coverUrl: b.cover_url || null,
+          }));
+        setBooks(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const toggleBookmark = (e, id) => {
     e.stopPropagation();
@@ -14,10 +55,9 @@ export default function TrendingSection({ onSelectBook, onBookAction, onExploreA
   };
 
   const visibleBooks = useMemo(() => {
-    if (activeCategory === 'for-you') return trendingBooks;
-    const matching = trendingBooks.filter((b) => b.categoryId === activeCategory);
-    return matching.length > 0 ? matching : trendingBooks;
-  }, [activeCategory]);
+    if (activeCategory === 'for-you') return books;
+    return books.filter((b) => b.categoryId === activeCategory);
+  }, [activeCategory, books]);
 
   const scrollByAmount = (direction) => {
     if (!scrollContainerRef.current) return;
@@ -132,6 +172,7 @@ export default function TrendingSection({ onSelectBook, onBookAction, onExploreA
                   <div className="mb-2.5">
                     <HomeBookCover
                       bookId={book.id}
+                      coverUrl={book.coverUrl}
                       title={book.title}
                       author={book.author}
                       className="group-hover:shadow-sm transition-shadow"
@@ -147,28 +188,46 @@ export default function TrendingSection({ onSelectBook, onBookAction, onExploreA
 
                 {/* Buy & Rent Row */}
                 <div className="flex items-center justify-between gap-1.5 pt-2.5 mt-2.5 border-t border-[#F2EFF6]">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onBookAction ? onBookAction(book, 'buy') : onSelectBook?.(book);
-                    }}
-                    className="text-[11px] sm:text-xs font-bold text-[#141416] hover:text-[#4B3AE8] transition-colors"
-                  >
-                    Buy ₹{book.buyPrice}
-                  </button>
+                  {book.isFree ? (
+                    <span className="text-[11px] sm:text-xs font-bold text-emerald-600">Free</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onBookAction ? onBookAction(book, 'buy') : onSelectBook?.(book);
+                      }}
+                      className="text-[11px] sm:text-xs font-bold text-[#141416] hover:text-[#4B3AE8] transition-colors"
+                    >
+                      Buy ₹{book.buyPrice}
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onBookAction ? onBookAction(book, 'rent') : onSelectBook?.(book);
-                    }}
-                    className="inline-flex items-center gap-0.5 text-[11px] sm:text-xs font-semibold text-[#4B3AE8] hover:text-[#3929D1] transition-colors"
-                  >
-                    <span>Rent ₹{book.rentPrice}</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
+                  {!book.isFree && book.rentPrice > 0 ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onBookAction ? onBookAction(book, 'rent') : onSelectBook?.(book);
+                      }}
+                      className="inline-flex items-center gap-0.5 text-[11px] sm:text-xs font-semibold text-[#4B3AE8] hover:text-[#3929D1] transition-colors"
+                    >
+                      <span>Rent ₹{book.rentPrice}</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectBook?.(book);
+                      }}
+                      className="inline-flex items-center gap-0.5 text-[11px] sm:text-xs font-semibold text-[#4B3AE8] hover:text-[#3929D1] transition-colors"
+                    >
+                      <span>Read</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
               </article>
             );

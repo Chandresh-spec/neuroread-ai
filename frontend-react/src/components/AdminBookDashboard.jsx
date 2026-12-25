@@ -16,6 +16,8 @@ import {
   ArrowLeft,
   AlertCircle,
   Sparkles,
+  Tag,
+  X,
 } from 'lucide-react';
 import { bookstoreApi } from '../utils/bookstoreApi';
 
@@ -27,6 +29,17 @@ const STATUS_STYLES = {
   UNPUBLISHED: 'bg-zinc-100 text-zinc-600 border-zinc-200',
   REJECTED: 'bg-rose-50 text-rose-700 border-rose-200',
 };
+
+const BADGE_OPTIONS = [
+  '',
+  'TRENDING',
+  'MOST POPULAR',
+  "EDITOR'S PICK",
+  'FICTION FAVOURITE',
+  'READER CHOICE',
+  'MINDFUL PICK',
+  'WELLBEING',
+];
 
 const EMPTY_FORM = {
   title: '',
@@ -41,16 +54,27 @@ const EMPTY_FORM = {
   tags: '',
   is_free: true,
   price: '0',
+  rent_price: '0',
   original_price: '',
   discount_percentage: 0,
+  badge: 'TRENDING',
+  section: 'trending',
   is_featured: false,
   status: 'DRAFT',
 };
 
+const SECTION_OPTIONS = [
+  { value: 'trending', label: 'Trending (Find your next favourite)' },
+  { value: 'most_read', label: 'Most Read' },
+  { value: 'free_classics', label: 'Free Classics' },
+  { value: 'library', label: 'My Library Only' },
+];
+
 export default function AdminBookDashboard({ onBack }) {
-  const [view, setView] = useState('list'); // list | form | review
+  const [view, setView] = useState('list'); // list | tags | form | review
   const [stats, setStats] = useState({ counts: {}, recent_activity: [] });
   const [books, setBooks] = useState([]);
+  const [allBooksForTags, setAllBooksForTags] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -60,6 +84,12 @@ export default function AdminBookDashboard({ onBack }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [sort, setSort] = useState('newest');
+
+  // Dedicated Topics & Tags manager state
+  const [tagSearch, setTagSearch] = useState('');
+  const [badgeFilter, setBadgeFilter] = useState('ALL');
+  const [newTagInputs, setNewTagInputs] = useState({});
+  const [savingBookId, setSavingBookId] = useState(null);
 
   const [editingBook, setEditingBook] = useState(null);
   const [reviewBook, setReviewBook] = useState(null);
@@ -82,13 +112,15 @@ export default function AdminBookDashboard({ onBack }) {
     setLoading(true);
     setError('');
     try {
-      const [statsRes, booksRes, catsRes] = await Promise.all([
+      const [statsRes, booksRes, allRes, catsRes] = await Promise.all([
         bookstoreApi.getAdminStats(),
         bookstoreApi.listAdminBooks({ search, status: statusFilter, category: categoryFilter, sort }),
+        bookstoreApi.listAdminBooks({ sort: 'newest' }),
         bookstoreApi.getCategories(),
       ]);
       setStats(statsRes || { counts: {}, recent_activity: [] });
       setBooks(Array.isArray(booksRes) ? booksRes : []);
+      setAllBooksForTags(Array.isArray(allRes) ? allRes : []);
       setCategories(Array.isArray(catsRes) ? catsRes : []);
     } catch (err) {
       setError(err?.message || 'Admin access required to load book management.');
@@ -126,8 +158,11 @@ export default function AdminBookDashboard({ onBack }) {
       tags: Array.isArray(book.tags) ? book.tags.join(', ') : '',
       is_free: Boolean(book.is_free),
       price: String(book.price ?? '0'),
+      rent_price: String(book.rent_price ?? '0'),
       original_price: book.original_price ? String(book.original_price) : '',
       discount_percentage: book.discount_percentage || 0,
+      badge: book.badge || '',
+      section: book.section || 'trending',
       is_featured: Boolean(book.is_featured),
       status: book.status || 'DRAFT',
     });
@@ -161,6 +196,7 @@ export default function AdminBookDashboard({ onBack }) {
         status: targetStatus || form.status,
         page_count: Math.max(1, Number(form.page_count) || 1),
         price: form.is_free ? 0 : Number(form.price) || 0,
+        rent_price: form.is_free ? 0 : Number(form.rent_price) || 0,
         original_price: form.original_price ? Number(form.original_price) : null,
         discount_percentage: Math.min(100, Math.max(0, Number(form.discount_percentage) || 0)),
         publication_date: form.publication_date || null,
@@ -234,12 +270,91 @@ export default function AdminBookDashboard({ onBack }) {
 
   const counts = stats.counts || {};
 
+  // Helper to update a book's badge, section, or tags inline from the Topics & Tags section
+  const handleInlineUpdate = async (book, patch, successMsg) => {
+    setSavingBookId(book.id);
+    setError('');
+    try {
+      const updated = await bookstoreApi.updateBook(book.id, patch);
+      setAllBooksForTags((prev) =>
+        prev.map((b) => (b.id === book.id ? { ...b, ...updated } : b))
+      );
+      setBooks((prev) =>
+        prev.map((b) => (b.id === book.id ? { ...b, ...updated } : b))
+      );
+      flash(successMsg || `Updated "${book.title}".`);
+    } catch (err) {
+      setError(err?.message || 'Failed to update book.');
+    } finally {
+      setSavingBookId(null);
+    }
+  };
+
+  const handleAddTopicTag = async (book) => {
+    const raw = (newTagInputs[book.id] || '').trim();
+    if (!raw) return;
+    const incoming = raw
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const existing = Array.isArray(book.tags) ? book.tags : [];
+    const existingLower = new Set(existing.map((t) => String(t).toLowerCase()));
+    const nextTags = [...existing];
+    for (const t of incoming) {
+      if (!existingLower.has(t.toLowerCase())) {
+        nextTags.push(t);
+        existingLower.add(t.toLowerCase());
+      }
+    }
+    setNewTagInputs((prev) => ({ ...prev, [book.id]: '' }));
+    if (nextTags.length === existing.length) return;
+    await handleInlineUpdate(book, { tags: nextTags }, `Added tag to "${book.title}".`);
+  };
+
+  const handleRemoveTopicTag = async (book, tagToRemove) => {
+    const existing = Array.isArray(book.tags) ? book.tags : [];
+    const nextTags = existing.filter((t) => t !== tagToRemove);
+    await handleInlineUpdate(book, { tags: nextTags }, `Removed "${tagToRemove}" from "${book.title}".`);
+  };
+
+  // Discover all unique topics/categories/tags for quick-click search chips
+  const discoveredTopics = Array.from(
+    new Set(
+      allBooksForTags.flatMap((b) => [
+        b.category_name,
+        ...(Array.isArray(b.tags) ? b.tags : []),
+      ]).filter(Boolean)
+    )
+  ).slice(0, 16);
+
+  const filteredTagBooks = allBooksForTags.filter((book) => {
+    const q = tagSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (book.title || '').toLowerCase().includes(q) ||
+      (book.author || '').toLowerCase().includes(q) ||
+      (book.category_name || '').toLowerCase().includes(q) ||
+      (book.badge || '').toLowerCase().includes(q) ||
+      (book.section || '').toLowerCase().includes(q) ||
+      (book.description || '').toLowerCase().includes(q) ||
+      (Array.isArray(book.tags) && book.tags.some((t) => String(t).toLowerCase().includes(q)));
+
+    const matchesBadge =
+      badgeFilter === 'ALL'
+        ? true
+        : badgeFilter === 'NONE'
+        ? !book.badge
+        : book.badge === badgeFilter;
+
+    return matchesSearch && matchesBadge;
+  });
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          {view !== 'list' ? (
+          {view !== 'list' && view !== 'tags' ? (
             <button
               type="button"
               onClick={() => setView('list')}
@@ -266,15 +381,19 @@ export default function AdminBookDashboard({ onBack }) {
                   : 'Add New Book'
                 : view === 'review'
                 ? 'Review Book'
+                : view === 'tags'
+                ? 'Topics & Tags Manager'
                 : 'Admin Book Management'}
             </h1>
             <p className="text-xs sm:text-sm text-[#64606E]">
-              Upload, review, approve, and publish books straight to the NeuroReader Bookstore.
+              {view === 'tags'
+                ? 'Search books by topic, category, or title and assign homepage badges, sections, and topic tags.'
+                : 'Upload, review, approve, and publish books straight to the NeuroReader Bookstore.'}
             </p>
           </div>
         </div>
 
-        {view === 'list' && (
+        {(view === 'list' || view === 'tags') && (
           <button
             type="button"
             onClick={openAddForm}
@@ -285,6 +404,39 @@ export default function AdminBookDashboard({ onBack }) {
           </button>
         )}
       </div>
+
+      {/* Section Tabs */}
+      {(view === 'list' || view === 'tags') && (
+        <div className="flex items-center gap-2 border-b border-[#E5E5EA]">
+          <button
+            type="button"
+            onClick={() => setView('list')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors -mb-px ${
+              view === 'list'
+                ? 'border-[#4B3AE8] text-[#4B3AE8]'
+                : 'border-transparent text-[#64606E] hover:text-[#141416]'
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>All Books</span>
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#EFEBFD] text-[#4B3AE8]">
+              {counts.total || 0}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('tags')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors -mb-px ${
+              view === 'tags'
+                ? 'border-[#4B3AE8] text-[#4B3AE8]'
+                : 'border-transparent text-[#64606E] hover:text-[#141416]'
+            }`}
+          >
+            <Tag className="w-4 h-4" />
+            <span>Topics & Tags</span>
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
@@ -477,6 +629,246 @@ export default function AdminBookDashboard({ onBack }) {
         </>
       )}
 
+      {/* TOPICS & TAGS MANAGER VIEW */}
+      {view === 'tags' && (
+        <div className="space-y-4">
+          {/* Topic Search & Badge Filter */}
+          <div className="bg-white border border-[#E5E5EA] rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col md:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#736E7D] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={tagSearch}
+                  onChange={(e) => setTagSearch(e.target.value)}
+                  placeholder="Search by topic, tag, category, title, or author..."
+                  className="w-full pl-9 pr-9 py-2.5 text-sm rounded-xl border border-[#E5E5EA] focus:outline-none focus:border-[#4B3AE8]"
+                />
+                {tagSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setTagSearch('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#736E7D] hover:text-[#141416]"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <select
+                value={badgeFilter}
+                onChange={(e) => setBadgeFilter(e.target.value)}
+                className="px-3.5 py-2.5 text-sm rounded-xl border border-[#E5E5EA] bg-white"
+              >
+                <option value="ALL">All Display Badges</option>
+                <option value="NONE">No Badge Assigned</option>
+                {BADGE_OPTIONS.filter(Boolean).map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
+
+            {discoveredTopics.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-[#64606E] mr-1">Quick topics:</span>
+                {discoveredTopics.map((topic) => {
+                  const active = tagSearch.toLowerCase() === topic.toLowerCase();
+                  return (
+                    <button
+                      key={topic}
+                      type="button"
+                      onClick={() => setTagSearch(active ? '' : topic)}
+                      className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-colors ${
+                        active
+                          ? 'bg-[#4B3AE8] text-white border-[#4B3AE8]'
+                          : 'bg-[#FAFAFC] text-[#52525B] border-[#E5E5EA] hover:border-[#4B3AE8]/50 hover:text-[#4B3AE8]'
+                      }`}
+                    >
+                      {topic}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Matching Books Tagging Cards */}
+          {loading ? (
+            <div className="bg-white border border-[#E5E5EA] rounded-2xl p-10 text-center text-sm text-[#64606E]">
+              Loading books...
+            </div>
+          ) : filteredTagBooks.length === 0 ? (
+            <div className="bg-white border border-[#E5E5EA] rounded-2xl p-10 text-center space-y-2">
+              <p className="text-sm font-semibold text-[#141416]">No matching books found</p>
+              <p className="text-xs text-[#64606E]">
+                Try a different topic, title, author, or clear the badge filter.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredTagBooks.map((book) => {
+                const isBusy = savingBookId === book.id;
+                const bookTags = Array.isArray(book.tags) ? book.tags : [];
+                return (
+                  <div
+                    key={book.id}
+                    className={`bg-white border border-[#E5E5EA] rounded-2xl p-4 sm:p-5 transition-opacity ${
+                      isBusy ? 'opacity-70' : ''
+                    }`}
+                  >
+                    <div className="flex flex-col lg:flex-row lg:items-start gap-4">
+                      {/* Book Summary */}
+                      <div className="flex items-start gap-3 lg:w-72 flex-shrink-0">
+                        <div className="w-12 h-16 rounded-lg bg-[#EFEBFD] overflow-hidden flex items-center justify-center flex-shrink-0">
+                          {book.cover_url ? (
+                            <img src={book.cover_url} alt={book.title} className="w-full h-full object-cover" />
+                          ) : (
+                            <BookOpen className="w-5 h-5 text-[#4B3AE8]" />
+                          )}
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <p className="font-bold text-sm text-[#141416] truncate">{book.title}</p>
+                          <p className="text-xs text-[#64606E] truncate">{book.author} • {book.category_name}</p>
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <span className={`inline-flex px-2 py-0.5 text-[10px] font-bold rounded-full border ${STATUS_STYLES[book.status] || STATUS_STYLES.DRAFT}`}>
+                              {book.status.replace('_', ' ')}
+                            </span>
+                            {book.status !== 'PUBLISHED' && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmAction({ type: 'publish', book })}
+                                className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-full"
+                              >
+                                <CheckCircle2 className="w-3 h-3" /> Publish
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Controls: Badge, Section, Topic Tags */}
+                      <div className="flex-1 space-y-3 min-w-0">
+                        {/* Display Badge Chips */}
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#64606E] mb-1.5">
+                            Assign Display Badge
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {BADGE_OPTIONS.map((badgeOption) => {
+                              const isSelected = (book.badge || '') === badgeOption;
+                              return (
+                                <button
+                                  key={badgeOption || 'none'}
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    handleInlineUpdate(
+                                      book,
+                                      { badge: badgeOption },
+                                      badgeOption
+                                        ? `Assigned "${badgeOption}" to "${book.title}".`
+                                        : `Cleared badge for "${book.title}".`
+                                    )
+                                  }
+                                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-colors ${
+                                    isSelected
+                                      ? 'bg-[#141416] text-white border-[#141416]'
+                                      : 'bg-white text-[#52525B] border-[#E5E5EA] hover:border-[#4B3AE8] hover:text-[#4B3AE8]'
+                                  }`}
+                                >
+                                  {badgeOption || 'None'}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Section & Topic Tags Row */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                          <div>
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#64606E] mb-1">
+                              Homepage Section
+                            </label>
+                            <select
+                              disabled={isBusy}
+                              value={book.section || 'trending'}
+                              onChange={(e) =>
+                                handleInlineUpdate(
+                                  book,
+                                  { section: e.target.value },
+                                  `Moved "${book.title}" to ${e.target.options[e.target.selectedIndex].text}.`
+                                )
+                              }
+                              className="w-full px-3 py-1.5 text-xs font-medium rounded-xl border border-[#E5E5EA] bg-white"
+                            >
+                              {SECTION_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#64606E] mb-1">
+                              Topic Tags
+                            </label>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {bookTags.map((t) => (
+                                <span
+                                  key={t}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#EFEBFD] text-[#4B3AE8]"
+                                >
+                                  <span>{t}</span>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleRemoveTopicTag(book, t)}
+                                    className="hover:text-rose-600"
+                                    aria-label={`Remove tag ${t}`}
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </span>
+                              ))}
+                              <form
+                                className="inline-flex items-center gap-1 flex-1 min-w-[140px]"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  handleAddTopicTag(book);
+                                }}
+                              >
+                                <input
+                                  type="text"
+                                  value={newTagInputs[book.id] || ''}
+                                  onChange={(e) =>
+                                    setNewTagInputs((prev) => ({
+                                      ...prev,
+                                      [book.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Add tag (Enter)..."
+                                  className="w-full px-2.5 py-1 text-xs rounded-lg border border-[#E5E5EA] focus:outline-none focus:border-[#4B3AE8]"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={isBusy || !(newTagInputs[book.id] || '').trim()}
+                                  className="px-2.5 py-1 rounded-lg bg-[#4B3AE8] hover:bg-[#3B2CD1] disabled:opacity-40 text-white text-xs font-semibold"
+                                >
+                                  Add
+                                </button>
+                              </form>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ADD / EDIT FORM */}
       {view === 'form' && (
         <div className="bg-white border border-[#E5E5EA] rounded-2xl p-6 space-y-6">
@@ -528,11 +920,39 @@ export default function AdminBookDashboard({ onBack }) {
             <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="focus, habits, mindfulness" className="w-full px-3 py-2 text-sm rounded-xl border border-[#E5E5EA]" />
           </div>
 
-          {/* Pricing */}
-          <div className="border-t border-[#ECECF2] pt-4 space-y-3">
-            <div className="flex items-center gap-4">
+          {/* Pricing & Homepage Display */}
+          <div className="border-t border-[#ECECF2] pt-4 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#141416] mb-1">Display Badge (Card Label)</label>
+                <select
+                  value={form.badge}
+                  onChange={(e) => setForm({ ...form, badge: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#E5E5EA] bg-white"
+                >
+                  {BADGE_OPTIONS.map((b) => (
+                    <option key={b || 'none'} value={b}>{b || 'None (Use Category)'}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#141416] mb-1">Homepage Section</label>
+                <select
+                  value={form.section}
+                  onChange={(e) => setForm({ ...form, section: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#E5E5EA] bg-white"
+                >
+                  <option value="trending">Trending (Find your next favourite)</option>
+                  <option value="most_read">Most Read</option>
+                  <option value="free_classics">Free Classics</option>
+                  <option value="library">My Library Only</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4">
               <label className="inline-flex items-center gap-2 text-sm font-medium">
-                <input type="radio" checked={form.is_free} onChange={() => setForm({ ...form, is_free: true, price: '0' })} />
+                <input type="radio" checked={form.is_free} onChange={() => setForm({ ...form, is_free: true, price: '0', rent_price: '0' })} />
                 Free Book
               </label>
               <label className="inline-flex items-center gap-2 text-sm font-medium">
@@ -545,8 +965,9 @@ export default function AdminBookDashboard({ onBack }) {
               </label>
             </div>
             {!form.is_free && (
-              <div className="grid grid-cols-3 gap-3">
-                <input type="number" step="0.01" placeholder="Price" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="px-3 py-2 text-sm rounded-xl border border-[#E5E5EA]" />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <input type="number" step="0.01" placeholder="Buy Price (₹)" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="px-3 py-2 text-sm rounded-xl border border-[#E5E5EA]" />
+                <input type="number" step="0.01" placeholder="Rent Price (₹)" value={form.rent_price} onChange={(e) => setForm({ ...form, rent_price: e.target.value })} className="px-3 py-2 text-sm rounded-xl border border-[#E5E5EA]" />
                 <input type="number" step="0.01" placeholder="Original Price" value={form.original_price} onChange={(e) => setForm({ ...form, original_price: e.target.value })} className="px-3 py-2 text-sm rounded-xl border border-[#E5E5EA]" />
                 <input type="number" min="0" max="100" placeholder="Discount %" value={form.discount_percentage} onChange={(e) => setForm({ ...form, discount_percentage: e.target.value })} className="px-3 py-2 text-sm rounded-xl border border-[#E5E5EA]" />
               </div>
@@ -555,23 +976,115 @@ export default function AdminBookDashboard({ onBack }) {
 
           {/* Direct-to-S3 Book Files */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[#ECECF2] pt-4">
-            <div className="p-4 rounded-xl border border-dashed border-[#D0CEE2] bg-[#FAFAFC]">
-              <p className="text-xs font-bold text-[#141416] mb-1 flex items-center gap-1.5"><Upload className="w-3.5 h-3.5" /> Book Cover (JPEG/PNG/WebP)</p>
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setCoverFile(e.target.files?.[0] || null)} className="text-xs w-full" />
-              {coverFile && <p className="text-[11px] text-[#64606E] mt-1">{coverFile.name} ({Math.round(coverFile.size / 1024)} KB) {coverProgress > 0 ? `• ${coverProgress}%` : ''}</p>}
-            </div>
-            <div className="p-4 rounded-xl border border-dashed border-[#D0CEE2] bg-[#FAFAFC]">
-              <p className="text-xs font-bold text-[#141416] mb-1 flex items-center gap-1.5"><Upload className="w-3.5 h-3.5" /> Book PDF</p>
-              <input type="file" accept="application/pdf" onChange={(e) => setPdfFile(e.target.files?.[0] || null)} className="text-xs w-full" />
-              {pdfFile && <p className="text-[11px] text-[#64606E] mt-1">{pdfFile.name} ({(pdfFile.size / (1024 * 1024)).toFixed(2)} MB) {pdfProgress > 0 ? `• ${pdfProgress}%` : ''}</p>}
-            </div>
+            <label
+              htmlFor="admin-book-cover-input"
+              className="block p-4 rounded-xl border-2 border-dashed border-[#D0CEE2] hover:border-[#4B3AE8] bg-[#FAFAFC] hover:bg-[#F5F3FF]/50 transition-colors cursor-pointer"
+            >
+              <p className="text-xs font-bold text-[#141416] mb-2 flex items-center gap-1.5">
+                <Upload className="w-3.5 h-3.5 text-[#4B3AE8]" /> Book Cover (JPEG/PNG/WebP)
+              </p>
+              <input
+                id="admin-book-cover-input"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
+                className="sr-only"
+              />
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#D0CEE2] text-xs font-semibold text-[#141416] shadow-sm">
+                  {coverFile ? 'Change Cover' : 'Choose Cover'}
+                </span>
+                <span className="text-xs text-[#64606E] truncate flex-1">
+                  {coverFile
+                    ? `${coverFile.name} (${Math.round(coverFile.size / 1024)} KB)${coverProgress > 0 ? ` • ${coverProgress}%` : ''}`
+                    : editingBook?.cover_url
+                    ? 'Current cover uploaded'
+                    : 'No file chosen'}
+                </span>
+                {coverFile && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setCoverFile(null);
+                      setCoverProgress(0);
+                    }}
+                    className="p-1 rounded-md text-[#64606E] hover:text-rose-600 hover:bg-rose-50"
+                    aria-label="Remove cover file"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              {coverProgress > 0 && coverProgress < 100 && (
+                <div className="mt-2 h-1.5 w-full rounded-full bg-[#E5E5EA] overflow-hidden">
+                  <div className="h-full bg-[#4B3AE8] transition-all" style={{ width: `${coverProgress}%` }} />
+                </div>
+              )}
+            </label>
+
+            <label
+              htmlFor="admin-book-pdf-input"
+              className="block p-4 rounded-xl border-2 border-dashed border-[#D0CEE2] hover:border-[#4B3AE8] bg-[#FAFAFC] hover:bg-[#F5F3FF]/50 transition-colors cursor-pointer"
+            >
+              <p className="text-xs font-bold text-[#141416] mb-2 flex items-center gap-1.5">
+                <Upload className="w-3.5 h-3.5 text-[#4B3AE8]" /> Book PDF
+              </p>
+              <input
+                id="admin-book-pdf-input"
+                type="file"
+                accept="application/pdf"
+                onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+                className="sr-only"
+              />
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#D0CEE2] text-xs font-semibold text-[#141416] shadow-sm">
+                  {pdfFile ? 'Change PDF' : 'Choose PDF'}
+                </span>
+                <span className="text-xs text-[#64606E] truncate flex-1">
+                  {pdfFile
+                    ? `${pdfFile.name} (${(pdfFile.size / (1024 * 1024)).toFixed(2)} MB)${pdfProgress > 0 ? ` • ${pdfProgress}%` : ''}`
+                    : editingBook?.pdf_filename
+                    ? editingBook.pdf_filename
+                    : 'No file chosen'}
+                </span>
+                {pdfFile && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setPdfFile(null);
+                      setPdfProgress(0);
+                    }}
+                    className="p-1 rounded-md text-[#64606E] hover:text-rose-600 hover:bg-rose-50"
+                    aria-label="Remove PDF file"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              {pdfProgress > 0 && pdfProgress < 100 && (
+                <div className="mt-2 h-1.5 w-full rounded-full bg-[#E5E5EA] overflow-hidden">
+                  <div className="h-full bg-[#4B3AE8] transition-all" style={{ width: `${pdfProgress}%` }} />
+                </div>
+              )}
+            </label>
           </div>
 
+          {error && (
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
           <div className="flex flex-wrap justify-end gap-3 pt-2">
-            <button type="button" disabled={saving} onClick={() => handleSaveBook('DRAFT')} className="px-5 py-2.5 rounded-full border border-[#E5E5EA] text-sm font-semibold hover:bg-[#F5F5FA]">
+            <button type="button" disabled={saving} onClick={() => handleSaveBook('DRAFT')} className="px-5 py-2.5 rounded-full border border-[#E5E5EA] text-sm font-semibold hover:bg-[#F5F5FA] disabled:opacity-60 cursor-pointer">
               {saving ? 'Saving...' : 'Save as Draft'}
             </button>
-            <button type="button" disabled={saving} onClick={() => handleSaveBook('PENDING_REVIEW')} className="px-5 py-2.5 rounded-full bg-[#4B3AE8] hover:bg-[#3B2CD1] text-white text-sm font-semibold">
+            <button type="button" disabled={saving} onClick={() => handleSaveBook('PENDING_REVIEW')} className="px-5 py-2.5 rounded-full bg-[#4B3AE8] hover:bg-[#3B2CD1] text-white text-sm font-semibold disabled:opacity-60 cursor-pointer">
               {saving ? 'Uploading...' : 'Submit for Review'}
             </button>
           </div>

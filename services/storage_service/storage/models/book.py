@@ -62,10 +62,13 @@ class Book(models.Model):
     # Pricing
     is_free = models.BooleanField(default=True, db_index=True)
     price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    rent_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     original_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     discount_percentage = models.PositiveSmallIntegerField(default=0)
 
     # Merchandising & workflow
+    badge = models.CharField(max_length=40, blank=True, default="", db_index=True)
+    section = models.CharField(max_length=40, blank=True, default="trending", db_index=True)
     is_featured = models.BooleanField(default=False, db_index=True)
     rating = models.DecimalField(max_digits=3, decimal_places=2, default=0)
     ratings_count = models.PositiveIntegerField(default=0)

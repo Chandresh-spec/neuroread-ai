@@ -26,13 +26,15 @@ const COVER_IDS = new Set([
 
 export default function HomeBookCover({
   bookId,
+  coverUrl = null,
   title = '',
   author = '',
   className = '',
   aspectClass = 'aspect-[3/4]',
 }) {
   const [err, setErr] = useState(false);
-  const hasCover = COVER_IDS.has(bookId) && !err;
+  const src = coverUrl || (COVER_IDS.has(bookId) ? `./covers/${bookId}.jpg` : null);
+  const hasCover = Boolean(src) && !err;
 
   if (hasCover) {
     return (
@@ -40,7 +42,7 @@ export default function HomeBookCover({
         className={`relative ${aspectClass} w-full rounded-xl overflow-hidden bg-[#F4F1EB] border border-[#E7E3DC] select-none ${className}`}
       >
         <img
-          src={`./covers/${bookId}.jpg`}
+          src={src}
           alt={`${title}${author ? ` by ${author}` : ''}`}
           loading="lazy"
           onError={() => setErr(true)}
