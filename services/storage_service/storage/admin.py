@@ -1,5 +1,9 @@
 from django.contrib import admin
 from storage.models import (
+    Book,
+    BookAccess,
+    BookActivityLog,
+    BookCategory,
     Bookmark,
     Document,
     FileAuditLog,
@@ -10,6 +14,11 @@ from storage.models import (
     Subscription,
     UploadSession,
 )
+
+admin.site.register(BookCategory)
+admin.site.register(Book)
+admin.site.register(BookActivityLog)
+admin.site.register(BookAccess)
 
 admin.site.register(StoragePlan)
 admin.site.register(StorageAccount)

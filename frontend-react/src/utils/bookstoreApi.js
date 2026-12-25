@@ -1,0 +1,101 @@
+/**
+ * NeuroReader Admin Book Management & Public Bookstore API Client
+ * Reuses direct-to-S3 presigned POST upload from storageApi.js.
+ */
+import { storageApi } from './storageApi';
+
+async function request(url, options = {}) {
+  const { headers: optHeaders, ...restOptions } = options;
+  const res = await fetch(url, {
+    credentials: 'include',
+    ...restOptions,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(optHeaders || {}),
+    },
+  });
+
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg =
+      typeof data?.error?.message === 'string'
+        ? data.error.message
+        : data?.detail || 'Bookstore request failed.';
+    const err = new Error(msg);
+    err.status = res.status;
+    err.code = data?.error?.code;
+    throw err;
+  }
+  return data;
+}
+
+export const bookstoreApi = {
+  // Public Bookstore APIs
+  listPublicBooks: ({ search = '', category = 'all', pricing = 'all', sort = 'newest' } = {}) => {
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (category && category !== 'all') params.set('category', category);
+    if (pricing && pricing !== 'all') params.set('pricing', pricing);
+    if (sort) params.set('sort', sort);
+    return request(`/api/store/books/?${params.toString()}`);
+  },
+  getFeaturedBooks: () => request('/api/store/books/featured/'),
+  getCategories: () => request('/api/store/books/categories/'),
+  getPublicBook: (slug) => request(`/api/store/books/${slug}/`),
+  accessBook: (slug) => request(`/api/store/books/${slug}/access/`, { method: 'POST' }),
+  getReadUrl: (slug) => request(`/api/store/books/${slug}/read/`),
+
+  // Admin Book Management APIs
+  getAdminStats: () => request('/api/admin/books/stats/'),
+  listAdminBooks: ({ search = '', status = 'ALL', category = 'all', sort = 'newest' } = {}) => {
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (status && status !== 'ALL') params.set('status', status);
+    if (category && category !== 'all') params.set('category', category);
+    if (sort) params.set('sort', sort);
+    return request(`/api/admin/books/?${params.toString()}`);
+  },
+  getAdminBook: (id) => request(`/api/admin/books/${id}/`),
+  createBook: (payload) =>
+    request('/api/admin/books/', { method: 'POST', body: JSON.stringify(payload) }),
+  updateBook: (id, payload) =>
+    request(`/api/admin/books/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteBook: (id) => request(`/api/admin/books/${id}/`, { method: 'DELETE' }),
+  reviewBook: (id, { status, notes = '' }) =>
+    request(`/api/admin/books/${id}/review/`, {
+      method: 'POST',
+      body: JSON.stringify({ status, notes }),
+    }),
+  publishBook: (id) => request(`/api/admin/books/${id}/publish/`, { method: 'POST' }),
+  unpublishBook: (id) => request(`/api/admin/books/${id}/unpublish/`, { method: 'POST' }),
+  rejectBook: (id, reason) =>
+    request(`/api/admin/books/${id}/reject/`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+
+  // Direct-to-S3 upload helper reusing storageApi.uploadToS3
+  uploadBookAsset: async ({ bookId, kind, file, onProgress }) => {
+    const mimeType =
+      file.type || (kind === 'pdf' ? 'application/pdf' : 'image/jpeg');
+    const init = await request(`/api/admin/books/${bookId}/upload-url/`, {
+      method: 'POST',
+      body: JSON.stringify({
+        kind,
+        filename: file.name,
+        mime_type: mimeType,
+        file_size_bytes: file.size,
+      }),
+    });
+    await storageApi.uploadToS3({ upload: init.upload, file, onProgress });
+    return request(`/api/admin/books/${bookId}/confirm-upload/`, {
+      method: 'POST',
+      body: JSON.stringify({
+        kind,
+        object_key: init.object_key,
+        filename: file.name,
+      }),
+    });
+  },
+};

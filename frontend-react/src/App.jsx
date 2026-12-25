@@ -11,6 +11,8 @@ import PremiumSection from './components/PremiumSection';
 import PdfWorkflowSection from './components/PdfWorkflowSection';
 import CuriositySection from './components/CuriositySection';
 import MyFilesSection from './components/MyFilesSection';
+import BookstoreSection from './components/BookstoreSection';
+import AdminBookDashboard from './components/AdminBookDashboard';
 import LibrarySection from './components/LibrarySection';
 import SavedBooksSection from './components/SavedBooksSection';
 import HighlightsSection from './components/HighlightsSection';
@@ -118,6 +120,7 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(
     () => localStorage.getItem('neuroread_auth') === 'true'
   );
+  const [userRole, setUserRole] = useState('user');
 
   // Restore authentication session on browser mount
   useEffect(() => {
@@ -132,6 +135,7 @@ export default function App() {
             email: user.email || prev.email,
           }));
           setIsAuthenticated(true);
+          setUserRole(user.role || 'user');
           try {
             const res = await storageApi.listFiles({ pageSize: 50 });
             if (isMounted && Array.isArray(res?.results)) {
@@ -407,6 +411,8 @@ export default function App() {
               setSelectedAudioBook(null);
               setIsAudioPlayerOpen(true);
             }}
+            isAuthenticated={isAuthenticated}
+            isAdmin={userRole === 'admin'}
             onOpenNotifications={handleOpenNotifications}
             unreadNotificationsCount={notifications.filter((n) => n.unread).length}
             isNotificationsActive={activeNav === 'notifications' && !detailBook}
@@ -444,6 +450,13 @@ export default function App() {
                   }}
                   onBookAction={(book, mode) => setBookActionTarget({ book, mode })}
                 />
+              ) : activeNav === 'bookstore' ? (
+                <BookstoreSection
+                  isAuthenticated={isAuthenticated}
+                  onRequireLogin={() => setIsLoginOpen(true)}
+                />
+              ) : activeNav === 'admin-books' ? (
+                <AdminBookDashboard onBack={() => handleNavChange('home')} />
               ) : activeNav === 'library' ? (
                 <LibrarySection onOpenReader={handleOpenReader} />
               ) : activeNav === 'my-files' ? (

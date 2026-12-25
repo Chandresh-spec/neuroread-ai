@@ -37,6 +37,13 @@ def build_object_key(user_uuid: str, file_uuid: str, filename: str) -> str:
     return f"users/{user_uuid}/documents/{file_uuid}/{safe_name}"
 
 
+def build_book_object_key(book_uuid: str, kind: str, filename: str) -> str:
+    """Separate S3 prefix for bookstore assets (never counted against user quota)."""
+    safe_kind = "cover" if kind == "cover" else "pdf"
+    safe_name = sanitize_filename(filename)
+    return f"bookstore/books/{book_uuid}/{safe_kind}/{safe_name}"
+
+
 class S3Service:
     """Private AWS S3 wrapper using IAM role / standard provider chain and SSE."""
 

@@ -19,6 +19,20 @@ from storage.views.upload_views import (
     UploadCompleteView,
     UploadInitiateView,
 )
+from storage.views.book_views import (
+    AdminBookConfirmUploadView,
+    AdminBookDetailView,
+    AdminBookListCreateView,
+    AdminBookStatsView,
+    AdminBookUploadUrlView,
+    AdminBookWorkflowView,
+    StoreBookAccessView,
+    StoreBookDetailView,
+    StoreBookListView,
+    StoreBookReadView,
+    StoreCategoriesView,
+    StoreFeaturedBooksView,
+)
 
 urlpatterns = [
     # Storage APIs
@@ -42,4 +56,21 @@ urlpatterns = [
         DocumentBookmarkDeleteView.as_view(),
         name="file-bookmark-delete",
     ),
+    # Admin Book Management APIs
+    path("admin/books/stats/", AdminBookStatsView.as_view(), name="admin-book-stats"),
+    path("admin/books/", AdminBookListCreateView.as_view(), name="admin-book-list-create"),
+    path("admin/books/<uuid:book_id>/", AdminBookDetailView.as_view(), name="admin-book-detail"),
+    path("admin/books/<uuid:book_id>/upload-url/", AdminBookUploadUrlView.as_view(), name="admin-book-upload-url"),
+    path("admin/books/<uuid:book_id>/confirm-upload/", AdminBookConfirmUploadView.as_view(), name="admin-book-confirm-upload"),
+    path("admin/books/<uuid:book_id>/review/", AdminBookWorkflowView.as_view(action_type="review"), name="admin-book-review"),
+    path("admin/books/<uuid:book_id>/publish/", AdminBookWorkflowView.as_view(action_type="publish"), name="admin-book-publish"),
+    path("admin/books/<uuid:book_id>/unpublish/", AdminBookWorkflowView.as_view(action_type="unpublish"), name="admin-book-unpublish"),
+    path("admin/books/<uuid:book_id>/reject/", AdminBookWorkflowView.as_view(action_type="reject"), name="admin-book-reject"),
+    # Public Bookstore APIs
+    path("store/books/featured/", StoreFeaturedBooksView.as_view(), name="store-books-featured"),
+    path("store/books/categories/", StoreCategoriesView.as_view(), name="store-books-categories"),
+    path("store/books/", StoreBookListView.as_view(), name="store-books-list"),
+    path("store/books/<slug:slug>/access/", StoreBookAccessView.as_view(), name="store-book-access"),
+    path("store/books/<slug:slug>/read/", StoreBookReadView.as_view(), name="store-book-read"),
+    path("store/books/<slug:slug>/", StoreBookDetailView.as_view(), name="store-book-detail"),
 ]

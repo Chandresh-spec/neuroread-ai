@@ -1,0 +1,418 @@
+import logging
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Count, Q
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from storage.auth.permissions import IsAdminRole
+from storage.exceptions import InvalidStateError, StorageError
+from storage.models import Book, BookAccess, BookActivityLog, BookCategory, OutboxEvent
+from storage.serializers.book import (
+    AdminBookSerializer,
+    AdminBookWriteSerializer,
+    BookActivityLogSerializer,
+    BookCategorySerializer,
+    BookConfirmUploadSerializer,
+    BookUploadUrlSerializer,
+    PublicBookSerializer,
+)
+from storage.services.s3_service import build_book_object_key, s3_service, sanitize_filename
+
+logger = logging.getLogger(__name__)
+
+COVER_ALLOWED_MIMES = {"image/jpeg", "image/png", "image/webp"}
+MAX_COVER_BYTES = 10 * 1024 * 1024
+MAX_BOOK_PDF_BYTES = 200 * 1024 * 1024
+
+DEFAULT_CATEGORIES = [
+    "Self-Help",
+    "Productivity",
+    "Psychology",
+    "Science & Tech",
+    "Fiction",
+    "Education",
+    "Business",
+    "Biography",
+]
+
+
+def _ensure_default_categories():
+    for name in DEFAULT_CATEGORIES:
+        BookCategory.objects.get_or_create(name=name)
+
+
+# ── Admin Book Management Views ──────────────────────────────────────────────
+
+class AdminBookStatsView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    def get(self, request):
+        counts = Book.objects.aggregate(
+            total=Count("id"),
+            published=Count("id", filter=Q(status=Book.Status.PUBLISHED)),
+            pending_review=Count("id", filter=Q(status=Book.Status.PENDING_REVIEW)),
+            draft=Count("id", filter=Q(status=Book.Status.DRAFT)),
+            rejected=Count("id", filter=Q(status=Book.Status.REJECTED)),
+            unpublished=Count("id", filter=Q(status=Book.Status.UNPUBLISHED)),
+        )
+        recent_activity = BookActivityLog.objects.select_related("book")[:15]
+        return Response(
+            {
+                "counts": counts,
+                "recent_activity": BookActivityLogSerializer(recent_activity, many=True).data,
+            }
+        )
+
+
+class AdminBookListCreateView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    def get(self, request):
+        qs = Book.objects.select_related("category").all()
+        search = request.query_params.get("search", "").strip()
+        status_filter = request.query_params.get("status", "").strip().upper()
+        category = request.query_params.get("category", "").strip()
+        sort = request.query_params.get("sort", "newest").strip().lower()
+
+        if search:
+            qs = qs.filter(Q(title__icontains=search) | Q(author__icontains=search))
+        if status_filter and status_filter != "ALL":
+            qs = qs.filter(status=status_filter)
+        if category and category != "all":
+            qs = qs.filter(category__slug=category)
+
+        order_map = {
+            "newest": "-created_at",
+            "oldest": "created_at",
+            "title": "title",
+        }
+        qs = qs.order_by(order_map.get(sort, "-created_at"))
+        return Response(AdminBookSerializer(qs, many=True).data)
+
+    def post(self, request):
+        serializer = AdminBookWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        book = serializer.save(uploaded_by_uuid=request.user.user_uuid)
+        BookActivityLog.objects.create(
+            book=book,
+            actor_uuid=request.user.user_uuid,
+            action="BOOK_CREATED",
+            note=f"Created with status {book.status}",
+        )
+        return Response(AdminBookSerializer(book).data, status=status.HTTP_201_CREATED)
+
+
+class AdminBookDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    def _get_book(self, book_id):
+        book = Book.objects.select_related("category").filter(id=book_id).first()
+        if not book:
+            raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+        return book
+
+    def get(self, request, book_id):
+        book = self._get_book(book_id)
+        data = AdminBookSerializer(book).data
+        if book.pdf_object_key:
+            try:
+                data["pdf_preview_url"] = s3_service.create_presigned_download_url(
+                    object_key=book.pdf_object_key,
+                    download_filename=book.pdf_filename or f"{book.slug}.pdf",
+                    inline=True,
+                )
+            except Exception:
+                data["pdf_preview_url"] = None
+        return Response(data)
+
+    def patch(self, request, book_id):
+        book = self._get_book(book_id)
+        serializer = AdminBookWriteSerializer(book, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        BookActivityLog.objects.create(
+            book=updated,
+            actor_uuid=request.user.user_uuid,
+            action="BOOK_UPDATED",
+            note="Updated book metadata",
+        )
+        return Response(AdminBookSerializer(updated).data)
+
+    def delete(self, request, book_id):
+        with transaction.atomic():
+            book = Book.objects.select_for_update().filter(id=book_id).first()
+            if not book:
+                raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+            if book.cover_object_key:
+                OutboxEvent.objects.create(
+                    event_type="s3.delete_object",
+                    payload={"object_key": book.cover_object_key},
+                )
+            if book.pdf_object_key:
+                OutboxEvent.objects.create(
+                    event_type="s3.delete_object",
+                    payload={"object_key": book.pdf_object_key},
+                )
+            book.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AdminBookUploadUrlView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    def post(self, request, book_id):
+        book = Book.objects.filter(id=book_id).first()
+        if not book:
+            raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+
+        ser = BookUploadUrlSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        kind = ser.validated_data["kind"]
+        filename = ser.validated_data["filename"]
+        mime_type = ser.validated_data["mime_type"].split(";")[0].strip().lower()
+        size_bytes = ser.validated_data["file_size_bytes"]
+
+        if kind == "cover":
+            if mime_type not in COVER_ALLOWED_MIMES:
+                raise StorageError("Cover must be JPEG, PNG, or WebP.", code="INVALID_MIME_TYPE")
+            if size_bytes > MAX_COVER_BYTES:
+                raise StorageError("Cover image exceeds 10 MB limit.", code="FILE_TOO_LARGE", status_code=413)
+        else:
+            if mime_type != "application/pdf" or not filename.lower().endswith(".pdf"):
+                raise StorageError("Book file must be a PDF.", code="INVALID_MIME_TYPE")
+            if size_bytes > MAX_BOOK_PDF_BYTES:
+                raise StorageError("Book PDF exceeds 200 MB limit.", code="FILE_TOO_LARGE", status_code=413)
+
+        object_key = build_book_object_key(str(book.id), kind, filename)
+        presigned = s3_service.create_presigned_post(
+            object_key=object_key,
+            mime_type=mime_type,
+            max_bytes=size_bytes,
+        )
+        return Response({"object_key": object_key, "upload": presigned, "kind": kind})
+
+
+class AdminBookConfirmUploadView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    def post(self, request, book_id):
+        book = Book.objects.filter(id=book_id).first()
+        if not book:
+            raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+
+        ser = BookConfirmUploadSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        kind = ser.validated_data["kind"]
+        object_key = ser.validated_data["object_key"]
+
+        expected_prefix = f"bookstore/books/{book.id}/{kind}/"
+        if not object_key.startswith(expected_prefix):
+            raise StorageError("Invalid object key for this book.", code="INVALID_OBJECT_KEY")
+
+        try:
+            head = s3_service.head_object(object_key)
+        except Exception:
+            raise StorageError("Uploaded asset not found in S3.", code="OBJECT_NOT_FOUND", status_code=400)
+
+        actual_size = int(head.get("ContentLength", 0))
+        content_type = str(head.get("ContentType", ""))
+
+        old_key = book.cover_object_key if kind == "cover" else book.pdf_object_key
+        if kind == "cover":
+            book.cover_object_key = object_key
+            book.cover_mime_type = content_type
+            book.cover_size_bytes = actual_size
+            book.save(update_fields=["cover_object_key", "cover_mime_type", "cover_size_bytes", "updated_at"])
+        else:
+            book.pdf_object_key = object_key
+            book.pdf_filename = sanitize_filename(ser.validated_data.get("filename") or f"{book.slug}.pdf")
+            book.pdf_size_bytes = actual_size
+            book.save(update_fields=["pdf_object_key", "pdf_filename", "pdf_size_bytes", "updated_at"])
+
+        if old_key and old_key != object_key:
+            OutboxEvent.objects.create(event_type="s3.delete_object", payload={"object_key": old_key})
+
+        BookActivityLog.objects.create(
+            book=book,
+            actor_uuid=request.user.user_uuid,
+            action=f"{kind.upper()}_UPLOADED",
+            note=f"Uploaded {kind} ({actual_size} bytes)",
+        )
+        return Response(AdminBookSerializer(book).data)
+
+
+class AdminBookWorkflowView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminRole]
+    action_type = ""
+
+    def post(self, request, book_id):
+        with transaction.atomic():
+            book = Book.objects.select_for_update().filter(id=book_id).first()
+            if not book:
+                raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+
+            note = str(request.data.get("reason") or request.data.get("notes") or "").strip()
+
+            if self.action_type == "review":
+                next_status = str(request.data.get("status") or Book.Status.PENDING_REVIEW).upper()
+                if next_status not in (
+                    Book.Status.DRAFT,
+                    Book.Status.PENDING_REVIEW,
+                    Book.Status.CHANGES_REQUESTED,
+                ):
+                    raise InvalidStateError("Invalid review status transition.")
+                book.status = next_status
+                if note:
+                    book.review_notes = note
+                book.reviewed_by_uuid = request.user.user_uuid
+            elif self.action_type == "publish":
+                if not book.pdf_object_key:
+                    raise StorageError("Cannot publish a book without an uploaded PDF.", code="MISSING_PDF")
+                book.status = Book.Status.PUBLISHED
+                book.published_at = book.published_at or timezone.now()
+                book.rejection_reason = ""
+                book.reviewed_by_uuid = request.user.user_uuid
+            elif self.action_type == "unpublish":
+                book.status = Book.Status.UNPUBLISHED
+                book.reviewed_by_uuid = request.user.user_uuid
+            elif self.action_type == "reject":
+                if not note:
+                    raise StorageError("Please provide a rejection reason.", code="REASON_REQUIRED")
+                book.status = Book.Status.REJECTED
+                book.rejection_reason = note
+                book.reviewed_by_uuid = request.user.user_uuid
+
+            book.save()
+            BookActivityLog.objects.create(
+                book=book,
+                actor_uuid=request.user.user_uuid,
+                action=f"BOOK_{self.action_type.upper()}",
+                note=note or f"Status changed to {book.status}",
+            )
+
+        return Response(AdminBookSerializer(book).data)
+
+
+# ── Public Bookstore Views ───────────────────────────────────────────────────
+
+class StoreBookListView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        qs = Book.objects.select_related("category").filter(status=Book.Status.PUBLISHED)
+        search = request.query_params.get("search", "").strip()
+        category = request.query_params.get("category", "").strip()
+        pricing = request.query_params.get("pricing", "").strip().lower()
+        sort = request.query_params.get("sort", "newest").strip().lower()
+
+        if search:
+            qs = qs.filter(Q(title__icontains=search) | Q(author__icontains=search))
+        if category and category != "all":
+            qs = qs.filter(category__slug=category)
+        if pricing == "free":
+            qs = qs.filter(is_free=True)
+        elif pricing == "paid":
+            qs = qs.filter(is_free=False)
+
+        order_map = {
+            "newest": "-published_at",
+            "popular": "-popularity_score",
+            "title": "title",
+        }
+        qs = qs.order_by(order_map.get(sort, "-published_at"))
+        return Response(PublicBookSerializer(qs, many=True).data)
+
+
+class StoreFeaturedBooksView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        qs = (
+            Book.objects.select_related("category")
+            .filter(status=Book.Status.PUBLISHED, is_featured=True)
+            .order_by("-published_at")[:8]
+        )
+        return Response(PublicBookSerializer(qs, many=True).data)
+
+
+class StoreCategoriesView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        _ensure_default_categories()
+        qs = BookCategory.objects.annotate(
+            book_count=Count("books", filter=Q(books__status=Book.Status.PUBLISHED))
+        ).order_by("name")
+        return Response(BookCategorySerializer(qs, many=True).data)
+
+
+class StoreBookDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, slug):
+        book = (
+            Book.objects.select_related("category")
+            .filter(slug=slug, status=Book.Status.PUBLISHED)
+            .first()
+        )
+        if not book:
+            raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+        data = PublicBookSerializer(book).data
+        has_access = book.is_free
+        if request.user and getattr(request.user, "is_authenticated", False) and not has_access:
+            has_access = BookAccess.objects.filter(user_uuid=request.user.user_uuid, book=book).exists()
+        data["has_access"] = has_access
+        return Response(data)
+
+
+class StoreBookAccessView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, slug):
+        book = Book.objects.filter(slug=slug, status=Book.Status.PUBLISHED).first()
+        if not book:
+            raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+        if not book.pdf_object_key:
+            raise StorageError("Book PDF is not yet available.", code="MISSING_PDF", status_code=404)
+
+        access_type = "FREE" if book.is_free else "PURCHASED"
+        BookAccess.objects.get_or_create(
+            user_uuid=request.user.user_uuid,
+            book=book,
+            defaults={"access_type": access_type},
+        )
+        Book.objects.filter(id=book.id).update(popularity_score=book.popularity_score + 1)
+
+        url = s3_service.create_presigned_download_url(
+            object_key=book.pdf_object_key,
+            download_filename=book.pdf_filename or f"{book.slug}.pdf",
+            inline=True,
+            expires_in=settings.S3_PRESIGNED_DOWNLOAD_TTL,
+        )
+        return Response({"url": url, "access_type": access_type, "expires_in": settings.S3_PRESIGNED_DOWNLOAD_TTL})
+
+
+class StoreBookReadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, slug):
+        book = Book.objects.filter(slug=slug, status=Book.Status.PUBLISHED).first()
+        if not book:
+            raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+        if not book.is_free:
+            if not BookAccess.objects.filter(user_uuid=request.user.user_uuid, book=book).exists():
+                raise StorageError("Purchase required to read this book.", code="ACCESS_DENIED", status_code=403)
+        if not book.pdf_object_key:
+            raise StorageError("Book PDF is not yet available.", code="MISSING_PDF", status_code=404)
+
+        url = s3_service.create_presigned_download_url(
+            object_key=book.pdf_object_key,
+            download_filename=book.pdf_filename or f"{book.slug}.pdf",
+            inline=True,
+            expires_in=settings.S3_PRESIGNED_DOWNLOAD_TTL,
+        )
+        return Response({"url": url, "expires_in": settings.S3_PRESIGNED_DOWNLOAD_TTL})

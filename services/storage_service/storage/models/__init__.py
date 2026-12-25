@@ -3,6 +3,7 @@ from .account import StorageAccount
 from .document import Document, ReadingProgress, Bookmark
 from .upload import UploadSession
 from .audit import FileAuditLog, OutboxEvent
+from .book import BookCategory, Book, BookActivityLog, BookAccess
 
 __all__ = [
     "StoragePlan",
@@ -14,4 +15,8 @@ __all__ = [
     "UploadSession",
     "FileAuditLog",
     "OutboxEvent",
+    "BookCategory",
+    "Book",
+    "BookActivityLog",
+    "BookAccess",
 ]

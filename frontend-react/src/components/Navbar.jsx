@@ -6,6 +6,8 @@ import {
   FileText,
   Bell,
   ChevronDown,
+  Store,
+  ShieldCheck,
 } from 'lucide-react';
 import UserAvatar from './UserAvatar';
 
@@ -16,6 +18,7 @@ export default function Navbar({
   onOpenProfile,
   onOpenLogin,
   isAuthenticated = false,
+  isAdmin = false,
   profile,
   avatarButtonRef,
   onOpenNotifications,
@@ -26,8 +29,10 @@ export default function Navbar({
 
   const navItems = [
     { id: 'home', label: 'Discover', icon: Home },
+    { id: 'bookstore', label: 'Bookstore', icon: Store },
     { id: 'library', label: 'My Library', icon: BookOpen },
     { id: 'my-files', label: 'My PDFs', icon: FileText },
+    ...(isAdmin ? [{ id: 'admin-books', label: 'Admin', icon: ShieldCheck }] : []),
   ];
 
   return (
