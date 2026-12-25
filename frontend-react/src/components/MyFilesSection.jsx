@@ -76,7 +76,7 @@ export default function MyFilesSection({
     storageApi
       .getQuota()
       .then((data) => setQuota(data))
-      .catch(() => {});
+      .catch(() => { });
   };
 
   useEffect(() => {
@@ -106,20 +106,16 @@ export default function MyFilesSection({
     };
   }, []);
 
-  const formatTabs = useMemo(() => {
-    const counts = files.reduce((acc, file) => {
-      acc[file.format] = (acc[file.format] || 0) + 1;
-      return acc;
-    }, {});
-
-    return [
-      { id: 'all', label: 'All', count: files.length },
-      { id: 'pdf', label: 'PDF', count: counts.pdf || 0 },
-      { id: 'docx', label: 'DOCX', count: counts.docx || 0 },
-      { id: 'txt', label: 'TXT', count: counts.txt || 0 },
-      { id: 'epub', label: 'EPUB', count: counts.epub || 0 },
-    ];
-  }, [files]);
+  const formatTabs = useMemo(
+    () => [
+      { id: 'all', label: 'All' },
+      { id: 'pdf', label: 'PDF' },
+      { id: 'docx', label: 'DOCX' },
+      { id: 'txt', label: 'TXT' },
+      { id: 'epub', label: 'EPUB' },
+    ],
+    []
+  );
 
   const storageStats = useMemo(() => {
     if (quota) {
@@ -272,15 +268,9 @@ export default function MyFilesSection({
       {/* 1. Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
         <div>
-          <span className="block text-[11px] font-bold tracking-[0.14em] uppercase text-[#4B3AE8] mb-1.5">
-            {files.length} {files.length === 1 ? 'FILE' : 'FILES'}
-          </span>
-          <h1 className="text-3xl sm:text-[36px] font-extrabold text-[#141416] tracking-tight leading-none">
-            My <span className="text-[#4B3AE8]">Files</span>
+          <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#111115] tracking-[-0.02em]">
+            My Files
           </h1>
-          <p className="text-xs sm:text-[13.5px] text-[#64606E] mt-2 font-normal">
-            Your uploaded books, notes and documents. Read, listen, summarize and more.
-          </p>
         </div>
 
         <button
@@ -334,12 +324,6 @@ export default function MyFilesSection({
                   }`}
               >
                 <span>{tab.label}</span>
-                <span
-                  className={`text-[11px] font-medium tabular-nums ${isActive ? 'text-white/75' : 'text-[#8A8692]'
-                    }`}
-                >
-                  {tab.count}
-                </span>
               </button>
             );
           })}
@@ -489,16 +473,14 @@ export default function MyFilesSection({
                       onClick={(e) => toggleBookmark(e, file.id)}
                       aria-label={file.isBookmarked ? 'Remove bookmark' : 'Bookmark file'}
                       aria-pressed={!!file.isBookmarked}
-                      className={`p-1 -m-1 rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8] ${
-                        file.isBookmarked
-                          ? 'text-[#4B3AE8]'
-                          : 'text-[#8A8692] hover:text-[#4B3AE8]'
-                      }`}
+                      className={`p-1 -m-1 rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8] ${file.isBookmarked
+                        ? 'text-[#4B3AE8]'
+                        : 'text-[#8A8692] hover:text-[#4B3AE8]'
+                        }`}
                     >
                       <Bookmark
-                        className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
-                          file.isBookmarked ? 'text-[#4B3AE8] fill-[#4B3AE8]' : ''
-                        }`}
+                        className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${file.isBookmarked ? 'text-[#4B3AE8] fill-[#4B3AE8]' : ''
+                          }`}
                       />
                     </button>
                   </div>
@@ -681,11 +663,10 @@ export default function MyFilesSection({
             <button
               type="button"
               onClick={onOpenUpload}
-              className={`w-full min-h-[160px] lg:min-h-[220px] rounded-2xl border border-dashed p-5 flex flex-col items-center justify-center text-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8] ${
-                dragActive
-                  ? 'border-[#4B3AE8] bg-[#F4F2FF]'
-                  : 'border-[#DCD8EE] hover:border-[#4B3AE8] bg-white hover:bg-[#FAF9FF]'
-              }`}
+              className={`w-full min-h-[160px] lg:min-h-[220px] rounded-2xl border border-dashed p-5 flex flex-col items-center justify-center text-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8] ${dragActive
+                ? 'border-[#4B3AE8] bg-[#F4F2FF]'
+                : 'border-[#DCD8EE] hover:border-[#4B3AE8] bg-white hover:bg-[#FAF9FF]'
+                }`}
             >
               <span className="w-10 h-10 rounded-xl bg-[#EFEBFD] text-[#4B3AE8] flex items-center justify-center mb-3">
                 <Upload className="w-4 h-4" aria-hidden="true" />
