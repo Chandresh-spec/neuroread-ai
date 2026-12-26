@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   FileText,
   ArrowUp,
@@ -70,17 +71,25 @@ export default function MyFilesSection({
   const [currentPage, setCurrentPage] = useState(1);
   const [dragActive, setDragActive] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
-  const [quota, setQuota] = useState(null);
+  const queryClient = useQueryClient();
+  const { data: quota = null } = useQuery({
+    queryKey: ['storage-quota'],
+    queryFn: () => storageApi.getQuota(),
+    staleTime: 10 * 60 * 1000, // 10 minutes
+    gcTime: 30 * 60 * 1000, // 30 minutes
+    refetchOnWindowFocus: false,
+  });
 
   const refreshQuota = () => {
-    storageApi
-      .getQuota()
-      .then((data) => setQuota(data))
-      .catch(() => { });
+    queryClient.invalidateQueries({ queryKey: ['storage-quota'] });
   };
 
+  const prevFilesCountRef = useRef(files.length);
   useEffect(() => {
-    refreshQuota();
+    if (prevFilesCountRef.current !== files.length) {
+      prevFilesCountRef.current = files.length;
+      refreshQuota();
+    }
   }, [files.length]);
 
   const sortRef = useRef(null);
