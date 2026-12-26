@@ -146,9 +146,25 @@ class AuthService:
 
         user = await self.repo.get_user_by_email(clean_email)
         if not user:
-            raise AuthException(status_code=404, code="USER_NOT_FOUND", message="Account not found.")
-
-        await self.repo.verify_user_email(user)
+            # Auto-register passwordless account on first verified OTP (BookMyShow-style unified login/signup)
+            default_name = clean_email.split("@")[0].replace(".", " ").replace("_", " ").title()[:50]
+            user = await self.repo.create_user(
+                email=clean_email,
+                password_hash=None,
+                first_name=default_name,
+                last_name="",
+                role="user",
+                email_verified=True,
+            )
+            await self.repo.create_audit_log(
+                event_type="register_otp_auto",
+                user_id=user.id,
+                ip_address=ip_address,
+                user_agent=user_agent,
+                request_id=request_id,
+            )
+        else:
+            await self.repo.verify_user_email(user)
 
         if response is not None:
             session = await self.repo.create_session(
