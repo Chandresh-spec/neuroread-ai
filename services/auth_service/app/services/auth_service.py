@@ -113,6 +113,7 @@ class AuthService:
         self,
         email: str,
         otp: str,
+        response: Response | None = None,
         ip_address: str = "",
         user_agent: str = "",
         request_id: str = ""
@@ -148,6 +149,35 @@ class AuthService:
             raise AuthException(status_code=404, code="USER_NOT_FOUND", message="Account not found.")
 
         await self.repo.verify_user_email(user)
+
+        if response is not None:
+            session = await self.repo.create_session(
+                user_id=user.id,
+                device_name="Web Browser",
+                user_agent=user_agent,
+                ip_address=ip_address,
+                expires_days=settings.REFRESH_TOKEN_EXPIRE_DAYS
+            )
+            raw_refresh, token_hash = generate_refresh_token()
+            await self.repo.create_refresh_token(
+                session_id=session.id,
+                token_hash=token_hash,
+                expires_days=settings.REFRESH_TOKEN_EXPIRE_DAYS
+            )
+            access_token = create_access_token(
+                user_id=str(user.id),
+                session_id=str(session.id),
+                role=user.role,
+            )
+            csrf_token = generate_csrf_token(str(session.id))
+            set_auth_cookies(
+                response=response,
+                access_token=access_token,
+                refresh_token=raw_refresh,
+                csrf_token=csrf_token,
+                refresh_max_age_days=settings.REFRESH_TOKEN_EXPIRE_DAYS
+            )
+
         await self.repo.create_audit_log(
             event_type="email_verified",
             user_id=user.id,

@@ -82,6 +82,7 @@ async def register(
 async def verify_email(
     req: VerifyEmailRequest,
     request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db)
 ):
     service = AuthService(db)
@@ -92,6 +93,7 @@ async def verify_email(
     user = await service.verify_email_otp(
         email=req.email,
         otp=req.otp,
+        response=response,
         ip_address=client_ip,
         user_agent=user_agent,
         request_id=request_id,
