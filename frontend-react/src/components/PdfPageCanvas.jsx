@@ -1,28 +1,73 @@
 import React, { useEffect, useRef, useState } from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
 
 /**
- * Renders a real PDF page from a loaded PDF.js document onto a high-DPI canvas.
- * Cancels in-flight renders when pageNumber or scale changes to prevent flicker.
+ * Renders a real PDF page from a loaded PDF.js document onto a high-DPI canvas (DPR max 2),
+ * overlays a selectable PDF.js TextLayer for highlighting & floating AI actions,
+ * supports lazy rendering via IntersectionObserver, and cancels in-flight renders.
  */
 export default function PdfPageCanvas({
   pdfDoc,
   pageNumber,
   zoom = 100,
+  lazy = false,
   className = '',
   onPageText,
 }) {
   const canvasRef = useRef(null);
+  const textLayerRef = useRef(null);
   const wrapperRef = useRef(null);
   const [rendering, setRendering] = useState(true);
   const [renderError, setRenderError] = useState(null);
+  const [inView, setInView] = useState(!lazy);
+  const [containerWidth, setContainerWidth] = useState(0);
+
+  // Lazy rendering observer for continuous scroll mode
+  useEffect(() => {
+    if (!lazy) {
+      setInView(true);
+      return undefined;
+    }
+    const el = wrapperRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+        }
+      },
+      { rootMargin: '600px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [lazy]);
+
+  // Track container width on browser resize / fullscreen toggle
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return undefined;
+    const updateWidth = () => setContainerWidth(el.clientWidth || 0);
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateWidth);
+      return () => window.removeEventListener('resize', updateWidth);
+    }
+    const ro = new ResizeObserver(() => updateWidth());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
-    if (!pdfDoc || !pageNumber || pageNumber < 1 || pageNumber > pdfDoc.numPages) {
+    if (!inView || !pdfDoc || !pageNumber || pageNumber < 1 || pageNumber > pdfDoc.numPages) {
       return undefined;
     }
 
     let cancelled = false;
     let renderTask = null;
+    let textLayerInstance = null;
 
     const renderPage = async () => {
       setRendering(true);
@@ -32,10 +77,9 @@ export default function PdfPageCanvas({
         const page = await pdfDoc.getPage(pageNumber);
         if (cancelled) return;
 
-        // Measure container width so the PDF fits cleanly inside the book sheet
-        const containerWidth = wrapperRef.current?.clientWidth || 460;
+        const targetWidth = containerWidth || wrapperRef.current?.clientWidth || 460;
         const baseViewport = page.getViewport({ scale: 1 });
-        const fitScale = Math.max(0.4, (containerWidth / baseViewport.width) * (zoom / 100));
+        const fitScale = Math.max(0.4, (targetWidth / baseViewport.width) * (zoom / 100));
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const viewport = page.getViewport({ scale: fitScale });
 
@@ -61,21 +105,38 @@ export default function PdfPageCanvas({
 
         setRendering(false);
 
-        // Extract plain text for the Reading assistant context
-        if (typeof onPageText === 'function') {
-          try {
-            const textContent = await page.getTextContent();
-            if (!cancelled) {
-              const joined = textContent.items
-                .map((item) => item.str || '')
-                .join(' ')
-                .replace(/\s+/g, ' ')
-                .trim();
-              onPageText(pageNumber, joined);
+        // Render selectable PDF.js TextLayer aligned 1:1 with canvas
+        try {
+          const textContent = await page.getTextContent();
+          if (cancelled) return;
+
+          const textLayerDiv = textLayerRef.current;
+          if (textLayerDiv) {
+            textLayerDiv.innerHTML = '';
+            textLayerDiv.style.width = `${Math.floor(viewport.width)}px`;
+            textLayerDiv.style.height = `${Math.floor(viewport.height)}px`;
+            textLayerDiv.style.setProperty('--scale-factor', String(fitScale));
+
+            if (typeof pdfjsLib.TextLayer === 'function') {
+              textLayerInstance = new pdfjsLib.TextLayer({
+                textContentSource: textContent,
+                container: textLayerDiv,
+                viewport,
+              });
+              await textLayerInstance.render();
             }
-          } catch {
-            // Non-fatal: page still rendered cleanly
           }
+
+          if (typeof onPageText === 'function' && !cancelled) {
+            const joined = textContent.items
+              .map((item) => item.str || '')
+              .join(' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            onPageText(pageNumber, joined);
+          }
+        } catch {
+          // Non-fatal: canvas still rendered cleanly
         }
       } catch (err) {
         if (cancelled || err?.name === 'RenderingCancelledException') return;
@@ -92,15 +153,23 @@ export default function PdfPageCanvas({
         try {
           renderTask.cancel();
         } catch {
-          // ignore cancellation errors
+          // ignore
+        }
+      }
+      if (textLayerInstance?.cancel) {
+        try {
+          textLayerInstance.cancel();
+        } catch {
+          // ignore
         }
       }
     };
-  }, [pdfDoc, pageNumber, zoom, onPageText]);
+  }, [inView, pdfDoc, pageNumber, zoom, containerWidth, onPageText]);
 
   return (
     <div
       ref={wrapperRef}
+      data-pdf-page={pageNumber}
       className={`relative w-full min-h-[380px] flex items-start justify-center bg-[#FAF5EA] overflow-x-auto ${className}`}
     >
       {rendering && (
@@ -112,12 +181,15 @@ export default function PdfPageCanvas({
       {renderError ? (
         <div className="p-8 text-center text-xs text-[#6E6D67]">{renderError}</div>
       ) : (
-        <canvas
-          ref={canvasRef}
-          className={`block mx-auto max-w-full h-auto transition-opacity duration-200 ${
-            rendering ? 'opacity-0' : 'opacity-100'
-          }`}
-        />
+        <div className="relative mx-auto">
+          <canvas
+            ref={canvasRef}
+            className={`block max-w-full h-auto transition-opacity duration-200 ${
+              rendering ? 'opacity-0' : 'opacity-100'
+            }`}
+          />
+          <div ref={textLayerRef} className="pdf-text-layer" />
+        </div>
       )}
     </div>
   );

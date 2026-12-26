@@ -11,6 +11,7 @@ services:
     depends_on:
       - auth_service
       - storage_service
+      - ai_service
       - frontend
     networks:
       - neuroread_public
@@ -106,6 +107,35 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  # ── 4b. FastAPI AI Assistant Service ────────────────────────────────────────
+  ai_service:
+    build:
+      context: ./services/ai_service
+      dockerfile: Dockerfile
+    container_name: neuroread_ai_service
+    restart: unless-stopped
+    environment:
+      - AI_PROVIDER=${AI_PROVIDER:-groq}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-openai/gpt-oss-20b}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - AUTH_JWKS_URL=http://auth_service:8000/.well-known/jwks.json
+    depends_on:
+      auth_service:
+        condition: service_healthy
+    networks:
+      - neuroread_public
+      - neuroread_internal
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   # ── 5. Celery Worker (Document Validation, S3 Cleanup, Outbox) ──────────────
   celery_worker:

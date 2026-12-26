@@ -27,6 +27,7 @@ import {
 import { getDocumentContent } from '../data/readerContent';
 import { storageApi } from '../utils/storageApi';
 import { bookstoreApi } from '../utils/bookstoreApi';
+import { aiApi } from '../utils/aiApi';
 import PdfPageCanvas from './PdfPageCanvas';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js?v=1';
@@ -163,7 +164,31 @@ export default function ReaderView({
     let cancelled = false;
     let loadingTask = null;
 
-    const loadRealPdf = async () => {
+    const fetchSignedPdfUrl = async () => {
+      const isLibraryBook = Boolean(book?.slug);
+      const isUploadedFile = !isLibraryBook && typeof book?.id === 'string' && UUID_RE.test(book.id);
+      const directUrl = book?.pdfUrl || book?.url || null;
+      if (directUrl) return directUrl;
+      if (isLibraryBook) {
+        try {
+          const res = await bookstoreApi.getReadUrl(book.slug);
+          return res?.url || null;
+        } catch (err) {
+          if (book.isFree || err?.status === 403) {
+            const res = await bookstoreApi.accessBook(book.slug);
+            return res?.url || null;
+          }
+          throw err;
+        }
+      }
+      if (isUploadedFile) {
+        const res = await storageApi.getReadUrl(book.id);
+        return res?.url || res?.read_url || res?.download_url || null;
+      }
+      return null;
+    };
+
+    const loadRealPdf = async (isRetry = false) => {
       if (!book) return;
       const isLibraryBook = Boolean(book.slug);
       const isUploadedFile = !isLibraryBook && typeof book.id === 'string' && UUID_RE.test(book.id);
@@ -178,38 +203,24 @@ export default function ReaderView({
 
       setPdfLoading(true);
       setPdfError('');
-      setPdfDoc(null);
-      setPageTexts({});
+      if (!isRetry) {
+        setPdfDoc(null);
+        setPageTexts({});
+      }
 
       try {
-        let pdfUrl = directUrl;
-        if (!pdfUrl && isLibraryBook) {
-          try {
-            const res = await bookstoreApi.getReadUrl(book.slug);
-            pdfUrl = res?.url;
-          } catch (err) {
-            // Try granting free access if needed
-            if (book.isFree || err?.status === 403) {
-              const res = await bookstoreApi.accessBook(book.slug);
-              pdfUrl = res?.url;
-            } else {
-              throw err;
-            }
-          }
-        } else if (!pdfUrl && isUploadedFile) {
-          const res = await storageApi.getReadUrl(book.id);
-          pdfUrl = res?.url || res?.read_url || res?.download_url;
-        }
-
+        const pdfUrl = await fetchSignedPdfUrl();
         if (!pdfUrl) {
           throw new Error('No PDF URL returned for this document.');
         }
-
         if (cancelled) return;
 
         loadingTask = pdfjsLib.getDocument({
           url: pdfUrl,
           withCredentials: false,
+          disableAutoFetch: true,
+          disableStream: false,
+          rangeChunkSize: 65536,
         });
         const loaded = await loadingTask.promise;
         if (cancelled) {
@@ -219,6 +230,11 @@ export default function ReaderView({
         setPdfDoc(loaded);
       } catch (err) {
         if (cancelled) return;
+        // Automatically retry once with a fresh signed URL if S3 URL expired
+        if (!isRetry && !directUrl && (err?.status === 403 || String(err?.message || '').includes('403'))) {
+          loadRealPdf(true);
+          return;
+        }
         setPdfError(
           err?.status === 401
             ? 'Please sign in to read this PDF.'
@@ -229,7 +245,7 @@ export default function ReaderView({
       }
     };
 
-    loadRealPdf();
+    loadRealPdf(false);
 
     return () => {
       cancelled = true;
@@ -254,7 +270,82 @@ export default function ReaderView({
   const [isTurning, setIsTurning] = useState(null); // 'next' | 'prev' | null
   const [pageInput, setPageInput] = useState('1');
 
+  const leftPageNum = spreadIndex * 2 + 1;
+  const rightPageNum = Math.min(totalPagesCount, spreadIndex * 2 + 2);
+  const activePageNum = viewMode === 'single' ? singlePageIndex + 1 : leftPageNum;
+
   const [isBookmarked, setIsBookmarked] = useState(false);
+  const [savedBookmarks, setSavedBookmarks] = useState([]);
+  const isPersonalFile = Boolean(book && !book.slug && typeof book.id === 'string' && UUID_RE.test(book.id));
+
+  // Hydrate saved progress & bookmarks for personal uploaded PDFs
+  useEffect(() => {
+    if (!isPersonalFile || !pdfDoc) return;
+    let active = true;
+    Promise.all([
+      storageApi.getProgress(book.id).catch(() => null),
+      storageApi.listBookmarks(book.id).catch(() => []),
+    ]).then(([prog, bms]) => {
+      if (!active) return;
+      if (prog?.current_page && prog.current_page > 1 && prog.current_page <= pdfDoc.numPages) {
+        setSinglePageIndex(prog.current_page - 1);
+        setSpreadIndex(Math.floor((prog.current_page - 1) / 2));
+        setPageInput(String(prog.current_page));
+      }
+      if (Array.isArray(bms)) {
+        setSavedBookmarks(bms);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isPersonalFile, book?.id, pdfDoc]);
+
+  // Keep bookmark icon synced with active page
+  useEffect(() => {
+    if (!isPersonalFile) return;
+    setIsBookmarked(savedBookmarks.some((bm) => bm.page_number === activePageNum));
+  }, [isPersonalFile, savedBookmarks, activePageNum]);
+
+  // Debounced auto-save reading progress when turning pages
+  useEffect(() => {
+    if (!isPersonalFile || !pdfDoc) return undefined;
+    const timer = setTimeout(() => {
+      storageApi
+        .updateProgress(book.id, {
+          currentPage: activePageNum,
+          totalPages: pdfDoc.numPages,
+        })
+        .catch(() => {});
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [isPersonalFile, book?.id, pdfDoc, activePageNum]);
+
+  const handleToggleBookmark = async () => {
+    if (!isPersonalFile) {
+      setIsBookmarked((v) => !v);
+      return;
+    }
+    const existing = savedBookmarks.find((bm) => bm.page_number === activePageNum);
+    try {
+      if (existing) {
+        await storageApi.deleteBookmark(book.id, existing.id);
+        setSavedBookmarks((prev) => prev.filter((bm) => bm.id !== existing.id));
+        setIsBookmarked(false);
+      } else {
+        const created = await storageApi.createBookmark(book.id, {
+          pageNumber: activePageNum,
+          title: `${bookTitle} — Page ${activePageNum}`,
+        });
+        if (created) {
+          setSavedBookmarks((prev) => [...prev, created]);
+        }
+        setIsBookmarked(true);
+      }
+    } catch {
+      // Keep current state on network failure
+    }
+  };
   const [isContentsOpen, setIsContentsOpen] = useState(false);
   const [isTypographyOpen, setIsTypographyOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -272,11 +363,41 @@ export default function ReaderView({
     setPageInput('1');
   }, [book?.id, pdfDoc]);
 
-  // Highlight & Assistant conversation state
-  const leftPageNum = spreadIndex * 2 + 1;
-  const rightPageNum = Math.min(totalPagesCount, spreadIndex * 2 + 2);
-  const activePageNum = viewMode === 'single' ? singlePageIndex + 1 : leftPageNum;
+  // Floating selected-text AI toolbar state
+  const [selectionMenu, setSelectionMenu] = useState(null); // { text, pageNumber, x, y }
 
+  const handleReaderMouseUp = useCallback(() => {
+    const sel = window.getSelection?.();
+    const text = sel?.toString()?.trim() || '';
+    if (!text || text.length < 3 || !sel.rangeCount) {
+      setSelectionMenu(null);
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    const node = range.startContainer?.nodeType === 1 ? range.startContainer : range.startContainer?.parentElement;
+    const pageEl = node?.closest?.('[data-pdf-page]');
+    const detectedPage = pageEl ? Number(pageEl.getAttribute('data-pdf-page')) : activePageNum;
+    setSelectionMenu({
+      text: text.slice(0, 600),
+      pageNumber: detectedPage || activePageNum,
+      x: Math.min(window.innerWidth - 220, Math.max(16, rect.left + rect.width / 2)),
+      y: Math.max(76, rect.top - 12),
+    });
+  }, [activePageNum]);
+
+  // Preload only nearby pages (N+1, N+2) for instant page turns
+  useEffect(() => {
+    if (!pdfDoc) return;
+    const basePage = viewMode === 'single' ? singlePageIndex + 1 : spreadIndex * 2 + 2;
+    [basePage + 1, basePage + 2].forEach((p) => {
+      if (p >= 1 && p <= pdfDoc.numPages) {
+        pdfDoc.getPage(p).catch(() => {});
+      }
+    });
+  }, [pdfDoc, viewMode, singlePageIndex, spreadIndex]);
+
+  // Highlight & Assistant conversation state
   const highlightedText = useMemo(() => {
     if (isRealPdfMode) {
       const text = pageTexts[rightPageNum] || pageTexts[leftPageNum] || '';
@@ -313,6 +434,7 @@ export default function ReaderView({
     },
   ]);
   const [chatInput, setChatInput] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
   const chatEndRef = useRef(null);
   const containerRef = useRef(null);
 
@@ -381,10 +503,10 @@ export default function ReaderView({
     }
   };
 
-  const sendAssistantMessage = (promptText, excerptText = '') => {
+  const sendAssistantMessage = async (promptText, excerptText = '', explicitAction = null, overridePage = null) => {
     const trimmed = promptText.trim();
-    if (!trimmed) return;
-    const refPage = viewMode === 'single' ? singlePageIndex + 1 : rightPageNum;
+    if (!trimmed || aiLoading) return;
+    const refPage = overridePage || (viewMode === 'single' ? singlePageIndex + 1 : rightPageNum);
     const userMsg = excerptText
       ? {
           id: `u-${Date.now()}`,
@@ -398,17 +520,63 @@ export default function ReaderView({
           role: 'user',
           text: trimmed,
         };
-    const reply = buildMockReply(trimmed, bookTitle, refPage, excerptText);
-    const aiMsg = {
-      id: `a-${Date.now() + 1}`,
-      role: 'assistant',
-      page: refPage,
-      body: reply.body,
-    };
-    setMessages((prev) => [...prev, userMsg, aiMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     setChatInput('');
     if (isSimulatedMobile || window.innerWidth < 1024) {
       setMobilePane('assistant');
+    }
+
+    setAiLoading(true);
+    try {
+      let res;
+      if (excerptText && explicitAction) {
+        res = await aiApi.selectedTextAction(explicitAction, {
+          selectedText: excerptText,
+          documentId: book?.slug ? null : book?.id || null,
+          bookId: book?.slug ? book?.id || null : null,
+          pageNumber: refPage,
+          question: trimmed,
+        });
+      } else {
+        const spreadText = [pageTexts[leftPageNum], pageTexts[rightPageNum]].filter(Boolean).join('\n\n');
+        res = await aiApi.pageChat({
+          bookId: book?.id || book?.slug || 'document',
+          question: trimmed,
+          pageNumber: refPage,
+          pageText: spreadText || highlightedText || '',
+          bookTitle,
+        });
+      }
+
+      const paragraphs = String(res?.answer || '')
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const citationPage = res?.citations?.[0]?.page_number || refPage;
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          page: citationPage,
+          body: paragraphs.length > 0 ? paragraphs : ['No response text returned from AI service.'],
+        },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `e-${Date.now()}`,
+          role: 'assistant',
+          page: refPage,
+          body: [
+            err?.message || 'AI service is currently unavailable. Please configure GEMINI_API_KEY or OPENAI_API_KEY in .env.',
+          ],
+        },
+      ]);
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -579,7 +747,7 @@ export default function ReaderView({
 
           <button
             type="button"
-            onClick={() => setIsBookmarked((v) => !v)}
+            onClick={handleToggleBookmark}
             title={isBookmarked ? 'Remove bookmark' : 'Bookmark this spread'}
             className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
               isBookmarked
@@ -727,9 +895,10 @@ export default function ReaderView({
       <div className="flex-1 flex flex-col lg:flex-row min-h-[calc(100vh-68px)]">
         {/* LEFT READER PANE (~72% on desktop) */}
         <main
+          onMouseUp={handleReaderMouseUp}
           className={`${
             mobilePane === 'reader' ? 'flex' : 'hidden'
-          } ${isCompact ? '' : 'lg:flex'} flex-1 flex-col justify-between px-4 sm:px-8 lg:px-10 py-6 sm:py-7 min-w-0`}
+          } ${isCompact ? '' : 'lg:flex'} flex-1 flex-col justify-between px-4 sm:px-8 lg:px-10 py-6 sm:py-7 min-w-0 relative`}
         >
           {/* Chapter Header Strip */}
           <div className="flex items-start justify-between gap-4 max-w-[980px] w-full mx-auto mb-5">
@@ -779,12 +948,12 @@ export default function ReaderView({
 
             {/* Layered Parchment Book Container */}
             <div
-              className={`w-full max-w-[920px] transition-transform duration-200 ${
+              className={`w-full max-w-[920px] ${
                 isTurning === 'next'
-                  ? '-translate-x-2 opacity-85'
+                  ? 'book-flip-next'
                   : isTurning === 'prev'
-                  ? 'translate-x-2 opacity-85'
-                  : 'translate-x-0 opacity-100'
+                  ? 'book-flip-prev'
+                  : ''
               }`}
               style={!isRealPdfMode ? { transform: `scale(${zoom / 100})`, transformOrigin: 'top center' } : undefined}
             >
@@ -824,6 +993,7 @@ export default function ReaderView({
                               pdfDoc={pdfDoc}
                               pageNumber={pNum}
                               zoom={zoom}
+                              lazy
                               onPageText={handlePageText}
                             />
                             <div className="pt-3 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
@@ -1251,6 +1421,44 @@ export default function ReaderView({
           </div>
         </aside>
       </div>
+
+      {/* Floating Selected-Text AI Action Toolbar */}
+      {selectionMenu && (
+        <div
+          className="fixed z-50 -translate-x-1/2 -translate-y-full flex flex-wrap items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#1E201D] text-white shadow-2xl border border-[#3A4A2D]/60 max-w-[92vw]"
+          style={{ left: selectionMenu.x, top: selectionMenu.y }}
+        >
+          {[
+            { action: 'explain', label: 'Explain', prompt: 'Explain this selected text clearly.' },
+            { action: 'simplify', label: 'Simplify', prompt: 'Simplify this selected text in plain language.' },
+            { action: 'summarize', label: 'Summarize', prompt: 'Summarize this selected text concisely.' },
+            { action: 'translate', label: 'Translate', prompt: 'Translate this selected text.' },
+            { action: 'example', label: 'Give an example', prompt: 'Give a practical example of this concept.' },
+            { action: 'ask', label: 'Ask AI', prompt: 'Tell me more about this selected passage.' },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => {
+                sendAssistantMessage(item.prompt, selectionMenu.text, item.action, selectionMenu.pageNumber);
+                setSelectionMenu(null);
+                window.getSelection?.()?.removeAllRanges?.();
+              }}
+              className="px-2.5 py-1 rounded-xl text-[11px] font-semibold hover:bg-[#425135] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {item.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setSelectionMenu(null)}
+            className="p-1 rounded-lg text-neutral-400 hover:text-white cursor-pointer"
+            aria-label="Close selection menu"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* ── D. CONTENTS & PAGES MODAL OVERLAY ────────────────────────────── */}
       {isContentsOpen && (

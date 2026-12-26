@@ -152,6 +152,75 @@ input[type="range"].reader-slider::-webkit-slider-thumb:hover {
   animation: backdropFadeIn 200ms ease-out both;
 }
 
+/* PDF.js selectable text layer aligned over canvas */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+  pointer-events: auto;
+  user-select: text;
+}
+
+.pdf-text-layer span,
+.pdf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-text-layer ::selection {
+  background: rgba(66, 81, 53, 0.24);
+  color: transparent;
+}
+
+/* Realistic book page-turn keyframes for flipbook mode */
+@keyframes pageTurnNext {
+  0% {
+    transform: perspective(1800px) rotateY(0deg);
+    opacity: 1;
+  }
+  45% {
+    transform: perspective(1800px) rotateY(-12deg) scale(0.992);
+    opacity: 0.92;
+  }
+  100% {
+    transform: perspective(1800px) rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes pageTurnPrev {
+  0% {
+    transform: perspective(1800px) rotateY(0deg);
+    opacity: 1;
+  }
+  45% {
+    transform: perspective(1800px) rotateY(12deg) scale(0.992);
+    opacity: 0.92;
+  }
+  100% {
+    transform: perspective(1800px) rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+.book-flip-next {
+  animation: pageTurnNext 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+.book-flip-prev {
+  animation: pageTurnPrev 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
