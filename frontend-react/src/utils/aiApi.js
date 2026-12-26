@@ -1,18 +1,12 @@
 /**
  * NeuroReader AI Assistant API Client (/api/ai/* via NGINX).
+ * Reuses apiRequest from apiClient.js for automatic single-flight JWT refresh
+ * via the Auth Service (/api/auth/v1/refresh) on 401 responses.
  */
+import { apiRequest } from './apiClient';
 
 async function request(url, options = {}) {
-  const { headers: optHeaders, ...restOptions } = options;
-  const res = await fetch(url, {
-    credentials: 'include',
-    ...restOptions,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(optHeaders || {}),
-    },
-  });
-
+  const res = await apiRequest(url, options);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = data?.detail?.error || data?.error || data;

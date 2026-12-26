@@ -154,6 +154,7 @@ export default function App() {
       setIsAuthenticated(false);
       setUserFiles([]);
       setReaderBook(null);
+      setIsLoginOpen(true);
       localStorage.removeItem('neuroread_auth');
     };
     window.addEventListener('neuroread:auth:expired', handleExpired);

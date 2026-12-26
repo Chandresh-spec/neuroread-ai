@@ -46,7 +46,10 @@ export async function fetchCsrfToken() {
 }
 
 export async function apiRequest(endpoint, options = {}, isRetry = false) {
-  const url = endpoint.startsWith('http') ? endpoint : `${BASE_URL}${endpoint}`;
+  const url =
+    endpoint.startsWith('http') || endpoint.startsWith('/api/')
+      ? endpoint
+      : `${BASE_URL}${endpoint}`;
   const method = (options.method || 'GET').toUpperCase();
 
   const headers = {
@@ -54,8 +57,9 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
     ...(options.headers || {}),
   };
 
-  // Attach CSRF token on state-changing requests
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+        // Attach CSRF token on state-changing auth requests (AI/storage services authenticate via HttpOnly JWT cookie)
+  const isAuthEndpoint = url.startsWith(BASE_URL);
+  if (isAuthEndpoint && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     let csrfToken = getCookie('csrf_token');
     if (!csrfToken) {
       csrfToken = await fetchCsrfToken();
@@ -106,9 +110,13 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
       isRefreshing = true;
 
       try {
+        const csrfToken = getCookie('csrf_token');
+        const refreshHeaders = { 'Content-Type': 'application/json' };
+        if (csrfToken) refreshHeaders['X-CSRF-Token'] = csrfToken;
+
         const refreshRes = await fetch(`${BASE_URL}/refresh`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: refreshHeaders,
           credentials: 'include',
         });
 
