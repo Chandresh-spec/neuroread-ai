@@ -152,6 +152,8 @@ export default function App() {
 
     const handleExpired = () => {
       setIsAuthenticated(false);
+      setUserFiles([]);
+      setReaderBook(null);
       localStorage.removeItem('neuroread_auth');
     };
     window.addEventListener('neuroread:auth:expired', handleExpired);
@@ -333,7 +335,28 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
-  const handleAuthSuccess = (authUser) => { setProfile((prev) => ({ ...prev, displayName: authUser?.displayName || prev.displayName, email: authUser?.email || prev.email })); setIsAuthenticated(true); localStorage.setItem('neuroread_auth', 'true'); setAccountNotice(`Welcome back, ${authUser?.displayName || profile.displayName}!`); setTimeout(() => setAccountNotice(''), 4000); };
+  const handleAuthSuccess = async (authUser) => {
+    setProfile((prev) => ({
+      ...prev,
+      displayName: authUser?.displayName || prev.displayName,
+      email: authUser?.email || prev.email,
+    }));
+    setUserFiles([]);
+    setReaderBook(null);
+    setIsAuthenticated(true);
+    setUserRole(authUser?.role || 'user');
+    localStorage.setItem('neuroread_auth', 'true');
+    try {
+      const res = await storageApi.listFiles({ pageSize: 50 });
+      if (Array.isArray(res?.results)) {
+        setUserFiles(res.results.map(mapBackendDocument));
+      }
+    } catch {
+      setUserFiles([]);
+    }
+    setAccountNotice(`Welcome back, ${authUser?.displayName || profile.displayName}!`);
+    setTimeout(() => setAccountNotice(''), 4000);
+  };
 
   const handleSignOut = async () => {
     try {
@@ -342,6 +365,9 @@ export default function App() {
       // Ignored
     }
     setIsAuthenticated(false);
+    setUserRole('user');
+    setUserFiles([]);
+    setReaderBook(null);
     localStorage.removeItem('neuroread_auth');
     localStorage.removeItem('neuroread_access_token');
     setIsAccountMenuOpen(false);
@@ -453,7 +479,7 @@ export default function App() {
                 <LibrarySection onOpenReader={handleOpenReader} />
               ) : activeNav === 'my-files' ? (
                 <MyFilesSection
-                  files={userFiles}
+                  files={isAuthenticated ? userFiles : []}
                   onUpdateFiles={setUserFiles}
                   onOpenFile={handleOpenReader}
                   onOpenAudio={handleOpenAudioBook}
