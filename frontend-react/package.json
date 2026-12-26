@@ -13,6 +13,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.10",
     "lucide-react": "^1.81.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5"

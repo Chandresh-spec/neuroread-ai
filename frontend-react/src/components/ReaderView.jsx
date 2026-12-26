@@ -1,1284 +1,1340 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
 import {
   ArrowLeft,
+  ArrowUp,
+  BookOpen,
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
   Clock,
-  Menu,
-  Search,
+  FileText,
+  List,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Minus,
   Plus,
-  Check,
-  Square,
-  Play,
-  Pause,
-  FastForward,
-  Copy,
-  X,
-  ChevronDown,
-  Highlighter,
-  Eye,
-  Accessibility,
+  Quote,
   Sparkles,
-  SlidersHorizontal,
+  User,
+  X,
+  AlignJustify,
+  Columns2,
+  File,
+  AlertCircle,
 } from 'lucide-react';
-import {
-  getDocumentContent,
-  translationLanguages,
-  sampleTranslations,
-} from '../data/readerContent';
+import { getDocumentContent } from '../data/readerContent';
+import { storageApi } from '../utils/storageApi';
+import { bookstoreApi } from '../utils/bookstoreApi';
+import PdfPageCanvas from './PdfPageCanvas';
 
-const COLOR_THEMES = {
-  cream: {
-    id: 'cream',
-    label: 'Cream',
-    bg: '#F5F1EA',
-    panel: '#FAF8F5',
-    card: '#EFEAE0',
-    text: '#141416',
-    muted: '#5E5A54',
-    border: '#E5DFD3',
-    accent: '#3A2AD9',
-    accentText: '#3A2AD9',
-    accentBg: '#E3DFFA',
-    btnBg: '#ffffff',
-    btnText: '#141416',
-  },
-  sky: {
-    id: 'sky',
-    label: 'Sky Blue',
-    bg: '#e8f1fa',
-    panel: '#dce8f5',
-    card: '#d0e0f0',
-    text: '#0f172a',
-    muted: '#475569',
-    border: '#c2d3e6',
-    accent: '#2563eb',
-    accentText: '#1d4ed8',
-    accentBg: '#dbeafe',
-    btnBg: '#ffffff',
-    btnText: '#0f172a',
-  },
-  sage: {
-    id: 'sage',
-    label: 'Sage',
-    bg: '#e9f2ea',
-    panel: '#dde9df',
-    card: '#d2e2d5',
-    text: '#142619',
-    muted: '#4b6b53',
-    border: '#c2d7c6',
-    accent: '#2e6f40',
-    accentText: '#235932',
-    accentBg: '#d1fae5',
-    btnBg: '#ffffff',
-    btnText: '#142619',
-  },
-  dark: {
-    id: 'dark',
-    label: 'Dark',
-    bg: '#15171c',
-    panel: '#1a1d24',
-    card: '#222630',
-    text: '#e5e7eb',
-    muted: '#9ca3af',
-    border: '#2c303b',
-    accent: '#457b55',
-    accentText: '#70b886',
-    accentBg: '#1c2c21',
-    btnBg: '#1f232b',
-    btnText: '#e5e7eb',
-  },
-  contrast: {
-    id: 'contrast',
-    label: 'Contrast',
-    bg: '#070908',
-    panel: '#0a0d0b',
-    card: '#111613',
-    text: '#ffffff',
-    muted: '#9ca3af',
-    border: '#1f2923',
-    accent: '#427652',
-    accentText: '#74c68e',
-    accentBg: '#18291f',
-    btnBg: '#0e1310',
-    btnText: '#ffffff',
-  },
+pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js?v=1';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const FONT_FAMILIES = {
+  serif: 'Georgia, "Newsreader", "Lora", "Times New Roman", serif',
+  lexend: '"Lexend", "Inter", system-ui, sans-serif',
+  inter: '"Inter", system-ui, sans-serif',
+  dyslexic: '"OpenDyslexic", "Comic Sans MS", sans-serif',
 };
+
+function paginateParagraphs(paragraphs, wordsPerPage = 78) {
+  const safeParagraphs =
+    Array.isArray(paragraphs) && paragraphs.filter(Boolean).length > 0
+      ? paragraphs.filter(Boolean)
+      : [
+          'Open any chapter or PDF document to experience a calm, distraction-free two-page reading spread designed for deep focus and effortless comprehension.',
+          'Select any sentence or tap the sage sparkle button beside a highlighted passage to ask the Reading assistant for a plain-language explanation, summary, or definition right alongside your page.',
+        ];
+
+  // Ensure we always have enough content for at least 4 readable pages in the demo spread
+  const expanded =
+    safeParagraphs.length >= 4
+      ? safeParagraphs
+      : [
+          ...safeParagraphs,
+          'Reading deliberately means slowing down long enough to examine the core ideas in front of you. By stripping away unnecessary clutter and keeping your notes and assistant within arm’s reach, every page becomes easier to absorb.',
+          'Use the Contents button above to jump directly to a spread, adjust font size or reading typeface using the Aa control in the top bar, or switch between single-page, two-page spread, and continuous list views below the book.',
+          'When you return to a document later, your reading progress bar and bookmarked pages help you pick up exactly where you left off without losing momentum.',
+          'Whether you are studying a dense textbook, reviewing a research paper, or unwinding with a classic essay, a warm parchment surface reduces eye strain during long reading sessions.',
+        ];
+
+  const pages = [];
+  let current = [];
+  let currentWords = 0;
+
+  expanded.forEach((p) => {
+    const wCount = String(p).trim().split(/\s+/).length;
+    if (current.length > 0 && currentWords + wCount > wordsPerPage) {
+      pages.push(current);
+      current = [p];
+      currentWords = wCount;
+    } else {
+      current.push(p);
+      currentWords += wCount;
+    }
+  });
+  if (current.length > 0) {
+    pages.push(current);
+  }
+  // Ensure even number of pages for clean two-page spreads
+  if (pages.length < 4) {
+    while (pages.length < 4) {
+      pages.push([
+        'Continue exploring this section by asking the Reading assistant to summarize key takeaways, define unfamiliar vocabulary, or connect ideas across chapters.',
+      ]);
+    }
+  }
+  if (pages.length % 2 !== 0) {
+    pages.push([
+      'End of excerpt. Use the Contents menu to jump back to an earlier spread or return to your library to choose your next read.',
+    ]);
+  }
+  return pages;
+}
+
+function buildMockReply(actionOrPrompt, bookTitle, pageNumber, selectedExcerpt) {
+  const lower = actionOrPrompt.toLowerCase();
+  if (lower.includes('summarize')) {
+    return {
+      title: `Key ideas · Page ${pageNumber}`,
+      body: [
+        `On this spread of ${bookTitle}, the author concentrates on stripping away distractions so you can engage directly with the essential ideas of the text.`,
+        `The core takeaway is to read with intention: pause on claims that challenge your assumptions, note concrete examples, and connect each point back to the chapter’s main argument.`,
+      ],
+    };
+  }
+  if (lower.includes('define')) {
+    return {
+      title: `In-context definition`,
+      body: [
+        `In this passage, the highlighted phrasing carries a deliberate, reflective tone rather than a purely literal meaning. It emphasizes conscious choice and focused attention.`,
+        `Think of it as choosing clarity over habit—examining what genuinely matters on the page before moving ahead.`,
+      ],
+    };
+  }
+  if (lower.includes('question') || lower.includes('theme')) {
+    return {
+      title: `Exploring the theme`,
+      body: [
+        `A central question raised here is: what changes when we slow down and examine the essential facts instead of skimming past them?`,
+        `Consider how the author contrasts everyday busyness with quiet, intentional observation—a recurring motif throughout ${bookTitle}.`,
+      ],
+    };
+  }
+  return {
+    title: 'NeuroReader AI',
+    body: [
+      selectedExcerpt
+        ? `Here, the passage suggests approaching ideas with patience and curiosity rather than rushing toward a conclusion.`
+        : `This section of ${bookTitle} highlights how focused reading turns complex material into clear, memorable insights.`,
+      `Rather than passively scanning the lines, the author invites you to examine the underlying meaning and verify what resonates most with your own experience.`,
+    ],
+  };
+}
 
 export default function ReaderView({
   book,
   onBack,
-  onOpenSearch,
-  onOpenAddFile,
   onOpenProfile,
   isSimulatedMobile = false,
   isSimulatedTablet = false,
-  defaultTheme = 'cream',
-  defaultFont = 'lexend',
-  defaultSpeed = 1,
+  defaultFont = 'serif',
 }) {
-  const isCompactPreview = isSimulatedMobile || isSimulatedTablet;
-  const doc = getDocumentContent(book);
+  const doc = useMemo(() => getDocumentContent(book), [book]);
+  const bookTitle = book?.title || book?.name || doc?.title || 'Untitled Document';
+  const bookAuthor = book?.author || doc?.author || 'NeuroReader Document';
+  const fallbackPages = useMemo(() => paginateParagraphs(doc?.paragraphs), [doc?.paragraphs]);
 
-  // Mobile Tab State: 'settings' | 'reader' | 'assistant'
-  const [mobileTab, setMobileTab] = useState('reader');
+  // Real PDF loading state (PDF.js)
+  const [pdfDoc, setPdfDoc] = useState(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  const [pageTexts, setPageTexts] = useState({});
 
-  // Desktop Collapsible Settings Menu Drawer State
-  const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState(false);
-
-  // Left Settings Panel Tab: 'reading' | 'tools'
-  const [settingsTab, setSettingsTab] = useState('reading');
-
-  // Typography & Appearance Settings
-  const [fontSize, setFontSize] = useState(20);
-  const [letterSpacing, setLetterSpacing] = useState(0.14);
-  const [lineHeight, setLineHeight] = useState(1.9);
-  const [wordSpacing, setWordSpacing] = useState(0.1);
-  const [paragraphGap, setParagraphGap] = useState(1.5);
-  const [readingFont, setReadingFont] = useState(defaultFont); // 'lexend' | 'inter' | 'dyslexic' | 'atkinson' | 'serif'
-  const [colorTheme, setColorTheme] = useState(defaultTheme);
-
-  // Tools Tab Toggles
-  const [readingRuler, setReadingRuler] = useState(false);
-  const [bionicReading, setBionicReading] = useState(false);
-  const [rulerY, setRulerY] = useState(260);
-  const [highlights, setHighlights] = useState([]);
-  const [isMarkedRead, setIsMarkedRead] = useState(true);
-  const [selectedText, setSelectedText] = useState('');
-
-  // Audio TTS Controls
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState(defaultSpeed);
-  const [activeParaIndex, setActiveParaIndex] = useState(0);
-  const [ttsStatus, setTtsStatus] = useState('Ready');
-
-  // AI Assistant State
-  const [aiTab, setAiTab] = useState('simplify'); // 'simplify' | 'structure' | 'selected' | 'translate' | 'word'
-  const [targetLang, setTargetLang] = useState('kn');
-  const [assistantOutput, setAssistantOutput] = useState({
-    visible: true,
-    title: 'SIMPLIFIED TEXT',
-    body: doc.simplified,
-  });
-  const [copied, setCopied] = useState(false);
-  const [isLoadingAI, setIsLoadingAI] = useState(false);
-
-  const theme = COLOR_THEMES[colorTheme] || COLOR_THEMES.contrast;
-  const readingPaneRef = useRef(null);
-
-  // Stop speech when leaving or unmounting
-  useEffect(() => {
-    return () => {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
+  const handlePageText = useCallback((pageNum, text) => {
+    if (!text) return;
+    setPageTexts((prev) => (prev[pageNum] === text ? prev : { ...prev, [pageNum]: text }));
   }, []);
 
-  // Font class mapping
-  const fontFamilyMap = {
-    lexend: "'Lexend', 'Inter', sans-serif",
-    inter: "'Inter', sans-serif",
-    dyslexic: "'OpenDyslexic', 'Atkinson Hyperlegible', sans-serif",
-    atkinson: "'Atkinson Hyperlegible', sans-serif",
-    serif: "Georgia, Cambria, 'Times New Roman', serif",
-  };
+  useEffect(() => {
+    let cancelled = false;
+    let loadingTask = null;
 
-  // Speech Synthesis Helpers
-  const speakParagraph = (index, rate = playbackSpeed) => {
-    if (!('speechSynthesis' in window)) {
-      setTtsStatus('Audio unsupported');
-      return;
-    }
-    window.speechSynthesis.cancel();
+    const loadRealPdf = async () => {
+      if (!book) return;
+      const isLibraryBook = Boolean(book.slug);
+      const isUploadedFile = !isLibraryBook && typeof book.id === 'string' && UUID_RE.test(book.id);
+      const directUrl = book.pdfUrl || book.url || null;
 
-    if (index >= doc.paragraphs.length) {
-      setIsPlaying(false);
-      setActiveParaIndex(0);
-      setTtsStatus('Finished');
-      return;
-    }
+      if (!directUrl && !isLibraryBook && !isUploadedFile) {
+        setPdfDoc(null);
+        setPdfError('');
+        setPdfLoading(false);
+        return;
+      }
 
-    const utterance = new SpeechSynthesisUtterance(doc.paragraphs[index]);
-    utterance.rate = rate;
-    utterance.onstart = () => {
-      setIsPlaying(true);
-      setActiveParaIndex(index);
-      setTtsStatus(`Reading ${index + 1}/${doc.paragraphs.length}`);
-    };
-    utterance.onend = () => {
-      if (index + 1 < doc.paragraphs.length) {
-        speakParagraph(index + 1, rate);
-      } else {
-        setIsPlaying(false);
-        setActiveParaIndex(0);
-        setTtsStatus('Ready');
+      setPdfLoading(true);
+      setPdfError('');
+      setPdfDoc(null);
+      setPageTexts({});
+
+      try {
+        let pdfUrl = directUrl;
+        if (!pdfUrl && isLibraryBook) {
+          try {
+            const res = await bookstoreApi.getReadUrl(book.slug);
+            pdfUrl = res?.url;
+          } catch (err) {
+            // Try granting free access if needed
+            if (book.isFree || err?.status === 403) {
+              const res = await bookstoreApi.accessBook(book.slug);
+              pdfUrl = res?.url;
+            } else {
+              throw err;
+            }
+          }
+        } else if (!pdfUrl && isUploadedFile) {
+          const res = await storageApi.getReadUrl(book.id);
+          pdfUrl = res?.url || res?.read_url || res?.download_url;
+        }
+
+        if (!pdfUrl) {
+          throw new Error('No PDF URL returned for this document.');
+        }
+
+        if (cancelled) return;
+
+        loadingTask = pdfjsLib.getDocument({
+          url: pdfUrl,
+          withCredentials: false,
+        });
+        const loaded = await loadingTask.promise;
+        if (cancelled) {
+          loaded.destroy?.();
+          return;
+        }
+        setPdfDoc(loaded);
+      } catch (err) {
+        if (cancelled) return;
+        setPdfError(
+          err?.status === 401
+            ? 'Please sign in to read this PDF.'
+            : err?.message || 'Unable to load the PDF file from storage.'
+        );
+      } finally {
+        if (!cancelled) setPdfLoading(false);
       }
     };
-    utterance.onerror = () => {
-      setIsPlaying(false);
-      setTtsStatus('Ready');
+
+    loadRealPdf();
+
+    return () => {
+      cancelled = true;
+      if (loadingTask) {
+        try {
+          loadingTask.destroy();
+        } catch {
+          // ignore
+        }
+      }
     };
+  }, [book]);
 
-    window.speechSynthesis.speak(utterance);
+  const isRealPdfMode = Boolean(pdfDoc);
+  const totalPagesCount = isRealPdfMode ? pdfDoc.numPages : fallbackPages.length;
+  const totalSpreads = Math.max(1, Math.ceil(totalPagesCount / 2));
+
+  const [spreadIndex, setSpreadIndex] = useState(0); // 0-based spread index
+  const [singlePageIndex, setSinglePageIndex] = useState(0);
+  const [viewMode, setViewMode] = useState(isSimulatedMobile ? 'single' : 'spread'); // single | spread | list
+  const [zoom, setZoom] = useState(100);
+  const [isTurning, setIsTurning] = useState(null); // 'next' | 'prev' | null
+  const [pageInput, setPageInput] = useState('1');
+
+  const [isBookmarked, setIsBookmarked] = useState(false);
+  const [isContentsOpen, setIsContentsOpen] = useState(false);
+  const [isTypographyOpen, setIsTypographyOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [mobilePane, setMobilePane] = useState('reader'); // reader | assistant
+
+  // Typography settings (kept inside the Aa popover)
+  const [fontSize, setFontSize] = useState(15);
+  const [lineHeight, setLineHeight] = useState(1.68);
+  const [fontKey, setFontKey] = useState(defaultFont in FONT_FAMILIES ? defaultFont : 'serif');
+
+  // Reset to page 1 when switching books or finishing PDF load
+  useEffect(() => {
+    setSpreadIndex(0);
+    setSinglePageIndex(0);
+    setPageInput('1');
+  }, [book?.id, pdfDoc]);
+
+  // Highlight & Assistant conversation state
+  const leftPageNum = spreadIndex * 2 + 1;
+  const rightPageNum = Math.min(totalPagesCount, spreadIndex * 2 + 2);
+  const activePageNum = viewMode === 'single' ? singlePageIndex + 1 : leftPageNum;
+
+  const highlightedText = useMemo(() => {
+    if (isRealPdfMode) {
+      const text = pageTexts[rightPageNum] || pageTexts[leftPageNum] || '';
+      const sentenceMatch = text.match(/^[^.!?]{25,180}[.!?]/);
+      return sentenceMatch ? sentenceMatch[0] : text.slice(0, 140);
+    }
+    const firstRight = fallbackPages[spreadIndex * 2 + 1]?.[0] || fallbackPages[spreadIndex * 2]?.[0] || '';
+    const sentenceMatch = String(firstRight).match(/^[^.!?]+[.!?]/);
+    return sentenceMatch ? sentenceMatch[0] : String(firstRight).slice(0, 120);
+  }, [isRealPdfMode, pageTexts, rightPageNum, leftPageNum, fallbackPages, spreadIndex]);
+
+  const progressPct = useMemo(() => {
+    const current = viewMode === 'single' ? singlePageIndex + 1 : rightPageNum;
+    return Math.min(100, Math.max(1, Math.round((current / Math.max(1, totalPagesCount)) * 100)));
+  }, [viewMode, singlePageIndex, rightPageNum, totalPagesCount]);
+
+  const [messages, setMessages] = useState(() => [
+    {
+      id: 'initial-1',
+      role: 'user-quote',
+      page: 1,
+      excerpt:
+        fallbackPages[0]?.[0]?.slice(0, 125) ||
+        'Open any PDF to read it page by page with your Reading assistant.',
+      prompt: 'What does this opening page cover?',
+    },
+    {
+      id: 'initial-2',
+      role: 'assistant',
+      page: 1,
+      body: [
+        `I’m ready to help you read ${bookTitle}. Use any Quick Action above or ask a question below to summarize, explain, or define terms from the current spread.`,
+      ],
+    },
+  ]);
+  const [chatInput, setChatInput] = useState('');
+  const chatEndRef = useRef(null);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    setPageInput(String(activePageNum));
+  }, [activePageNum]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages.length]);
+
+  const goNext = () => {
+    if (viewMode === 'single') {
+      if (singlePageIndex < totalPagesCount - 1) {
+        setIsTurning('next');
+        setTimeout(() => {
+          setSinglePageIndex((p) => Math.min(totalPagesCount - 1, p + 1));
+          setIsTurning(null);
+        }, 160);
+      }
+      return;
+    }
+    if (spreadIndex < totalSpreads - 1) {
+      setIsTurning('next');
+      setTimeout(() => {
+        setSpreadIndex((s) => Math.min(totalSpreads - 1, s + 1));
+        setIsTurning(null);
+      }, 180);
+    }
   };
 
-  const handleTogglePlay = () => {
-    if (!('speechSynthesis' in window)) return;
-    if (isPlaying) {
-      window.speechSynthesis.cancel();
-      setIsPlaying(false);
-      setTtsStatus('Paused');
+  const goPrev = () => {
+    if (viewMode === 'single') {
+      if (singlePageIndex > 0) {
+        setIsTurning('prev');
+        setTimeout(() => {
+          setSinglePageIndex((p) => Math.max(0, p - 1));
+          setIsTurning(null);
+        }, 160);
+      }
+      return;
+    }
+    if (spreadIndex > 0) {
+      setIsTurning('prev');
+      setTimeout(() => {
+        setSpreadIndex((s) => Math.max(0, s - 1));
+        setIsTurning(null);
+      }, 180);
+    }
+  };
+
+  const jumpToPage = (rawNum) => {
+    const num = Math.min(totalPagesCount, Math.max(1, Number(rawNum) || 1));
+    setSinglePageIndex(num - 1);
+    setSpreadIndex(Math.floor((num - 1) / 2));
+    setPageInput(String(num));
+  };
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      containerRef.current?.requestFullscreen?.().catch(() => {});
+      setIsFullscreen(true);
     } else {
-      speakParagraph(activeParaIndex, playbackSpeed);
+      document.exitFullscreen?.().catch(() => {});
+      setIsFullscreen(false);
     }
   };
 
-  const handleStopAudio = () => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setIsPlaying(false);
-    setActiveParaIndex(0);
-    setTtsStatus('Ready');
-  };
-
-  const handleNextParagraph = () => {
-    const nextIdx = (activeParaIndex + 1) % doc.paragraphs.length;
-    setActiveParaIndex(nextIdx);
-    if (isPlaying) {
-      speakParagraph(nextIdx, playbackSpeed);
-    }
-  };
-
-  const handleSpeedChange = (newSpeed) => {
-    setPlaybackSpeed(newSpeed);
-    if (isPlaying) {
-      speakParagraph(activeParaIndex, newSpeed);
-    }
-  };
-
-  // AI Assistant Handlers
-  const handleSimplify = () => {
-    setAiTab('simplify');
-    setIsLoadingAI(true);
-    setTimeout(() => {
-      setAssistantOutput({
-        visible: true,
-        title: 'SIMPLIFIED TEXT',
-        body: doc.simplified,
-      });
-      setIsLoadingAI(false);
-    }, 200);
-  };
-
-  const handleStructure = () => {
-    setAiTab('structure');
-    setIsLoadingAI(true);
-    setTimeout(() => {
-      setAssistantOutput({
-        visible: true,
-        title: 'STRUCTURED NOTES',
-        body: doc.structured,
-      });
-      setIsLoadingAI(false);
-    }, 200);
-  };
-
-  const handleSimplifySelected = () => {
-    setAiTab('selected');
-    const snippet = selectedText.trim() || doc.paragraphs[0];
-    setAssistantOutput({
-      visible: true,
-      title: 'SELECTED SIMPLIFICATION',
-      body: selectedText.trim()
-        ? `Simplified view of your selection:\n"${snippet}"\n\nIn plain words: Focus on the main point—take it step by step at your own pace.`
-        : `No text selected yet — highlight any sentence in the reader, or review this core takeaway:\n\n${doc.simplified}`,
-    });
-  };
-
-  const handleTranslate = () => {
-    setAiTab('translate');
-    const langObj = translationLanguages.find((l) => l.code === targetLang);
-    const translatedBody = sampleTranslations[targetLang] || sampleTranslations.kn;
-    setAssistantOutput({
-      visible: true,
-      title: `TRANSLATION (${langObj?.label.toUpperCase() || targetLang.toUpperCase()})`,
-      body: translatedBody,
-    });
-  };
-
-  const handleWordClick = (word) => {
-    const cleanWord = word.replace(/[^a-zA-Z0-9'-]/g, '');
-    if (!cleanWord || cleanWord.length < 2) return;
-
-    setAiTab('word');
-    setAssistantOutput({
-      visible: true,
-      title: `WORD EXPLANATION: "${cleanWord.toUpperCase()}"`,
-      body: `"${cleanWord}" — In this context, it reinforces the rhythm and meaning of the passage. Tap another word anytime for an instant plain-language definition.`,
-    });
-
-    // On mobile, briefly show assistant badge or let user switch cleanly
-  };
-
-  const handleCopyOutput = () => {
-    navigator.clipboard?.writeText(assistantOutput.body);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  };
-
-  const handleTextSelection = () => {
-    const sel = window.getSelection()?.toString();
-    if (sel && sel.trim().length > 2) {
-      setSelectedText(sel.trim());
+  const sendAssistantMessage = (promptText, excerptText = '') => {
+    const trimmed = promptText.trim();
+    if (!trimmed) return;
+    const refPage = viewMode === 'single' ? singlePageIndex + 1 : rightPageNum;
+    const userMsg = excerptText
+      ? {
+          id: `u-${Date.now()}`,
+          role: 'user-quote',
+          page: refPage,
+          excerpt: excerptText.slice(0, 140),
+          prompt: trimmed,
+        }
+      : {
+          id: `u-${Date.now()}`,
+          role: 'user',
+          text: trimmed,
+        };
+    const reply = buildMockReply(trimmed, bookTitle, refPage, excerptText);
+    const aiMsg = {
+      id: `a-${Date.now() + 1}`,
+      role: 'assistant',
+      page: refPage,
+      body: reply.body,
+    };
+    setMessages((prev) => [...prev, userMsg, aiMsg]);
+    setChatInput('');
+    if (isSimulatedMobile || window.innerWidth < 1024) {
+      setMobilePane('assistant');
     }
   };
 
-  const handleAddHighlight = () => {
-    const textToSave = selectedText.trim() || doc.paragraphs[activeParaIndex];
-    if (!highlights.includes(textToSave)) {
-      setHighlights((prev) => [...prev, textToSave]);
-    }
-  };
+  const chaptersList = useMemo(() => {
+    return Array.from({ length: totalSpreads }, (_, idx) => ({
+      number: idx + 1,
+      title:
+        idx === 0
+          ? doc?.chapterTitle || (isRealPdfMode ? 'Document Overview' : 'Opening Chapter')
+          : `Pages ${idx * 2 + 1}–${Math.min(totalPagesCount, idx * 2 + 2)}`,
+      left: idx * 2 + 1,
+      right: Math.min(totalPagesCount, idx * 2 + 2),
+    }));
+  }, [totalSpreads, doc?.chapterTitle, isRealPdfMode, totalPagesCount]);
 
-  // Bionic Reading & Clickable Words Renderer
-  const renderInteractiveParagraph = (paragraphText) => {
-    const words = paragraphText.split(' ');
-    return words.map((word, idx) => {
-      const cleanLen = word.length;
-      const boldCount = Math.ceil(cleanLen * 0.45);
-      const firstPart = word.slice(0, boldCount);
-      const restPart = word.slice(boldCount);
+  const currentChapter = chaptersList[spreadIndex] || chaptersList[0];
+  const isCompact = isSimulatedMobile || isSimulatedTablet;
+  const canGoPrev = viewMode === 'single' ? singlePageIndex > 0 : spreadIndex > 0;
+  const canGoNext =
+    viewMode === 'single' ? singlePageIndex < totalPagesCount - 1 : spreadIndex < totalSpreads - 1;
 
-      return (
-        <React.Fragment key={idx}>
-          <span
-            onClick={() => handleWordClick(word)}
-            className="cursor-pointer rounded px-[1px] hover:bg-[#457b55]/30 transition-colors"
-            title="Tap word to explain"
+  const renderPageContent = (pageParagraphs, pageNum, isRightPage = false) => {
+    const isChapterStart = pageNum === 1;
+    return (
+      <div className="flex flex-col justify-between h-full px-6 sm:px-9 py-6 sm:py-8">
+        {/* Running header */}
+        <div>
+          <div className="flex items-center justify-between pb-2.5 mb-5 border-b border-[#E6DFD1] text-[10px] font-semibold tracking-[0.14em] uppercase text-[#8B887F]">
+            <span>{isRightPage ? currentChapter.title : bookTitle}</span>
+          </div>
+
+          {/* Optional chapter title on first page */}
+          {isChapterStart && (
+            <div className="mb-5">
+              <p className="text-[10px] font-bold tracking-[0.16em] uppercase text-[#6E6D67] mb-1.5">
+                CHAPTER 01
+              </p>
+              <h3
+                className="text-xl sm:text-2xl font-normal text-[#1E201D] leading-tight"
+                style={{ fontFamily: FONT_FAMILIES.serif }}
+              >
+                {currentChapter.title}
+              </h3>
+            </div>
+          )}
+
+          {/* Body prose */}
+          <div
+            className="space-y-4 text-[#232521] select-text"
+            style={{
+              fontFamily: FONT_FAMILIES[fontKey] || FONT_FAMILIES.serif,
+              fontSize: `${fontSize}px`,
+              lineHeight,
+            }}
           >
-            {bionicReading ? (
-              <>
-                <strong className="font-extrabold">{firstPart}</strong>
-                <span className="opacity-85">{restPart}</span>
-              </>
-            ) : (
-              word
-            )}
-          </span>{' '}
-        </React.Fragment>
-      );
-    });
-  };
+            {(pageParagraphs || []).map((para, pIdx) => {
+              const showHighlight = isRightPage && pIdx === 0 && highlightedText;
+              if (showHighlight) {
+                const rest = String(para).slice(highlightedText.length);
+                return (
+                  <div key={pIdx} className="relative group">
+                    <p>
+                      <mark
+                        onClick={() =>
+                          sendAssistantMessage(
+                            'Explain this highlighted passage in plain language.',
+                            highlightedText
+                          )
+                        }
+                        className="bg-[#E4EAD9] text-[#1E201D] rounded px-1 py-0.5 cursor-pointer hover:bg-[#D8E2C8] transition-colors"
+                      >
+                        {highlightedText}
+                      </mark>
+                      {rest}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        sendAssistantMessage(
+                          'What does this highlighted passage mean here?',
+                          highlightedText
+                        )
+                      }
+                      title="Ask Reading assistant about this passage"
+                      className="hidden sm:flex items-center justify-center w-7 h-7 rounded-full bg-[#E6ECE0] hover:bg-[#425135] text-[#3A4A2D] hover:text-white border border-[#D4DEC6] shadow-xs absolute -right-7 top-0.5 transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              }
+              return <p key={pIdx}>{para}</p>;
+            })}
+          </div>
+        </div>
 
-  const isDarkTheme = colorTheme === 'dark' || colorTheme === 'contrast';
+        {/* Page number footer */}
+        <div className="pt-5 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
+          {pageNum}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div
-      className="min-h-screen flex flex-col transition-colors duration-300"
-      style={{
-        backgroundColor: theme.bg,
-        color: theme.text,
-      }}
+      ref={containerRef}
+      className="min-h-screen w-full flex flex-col bg-[#EFECE6] text-[#1E201D] overflow-x-hidden"
     >
-      {/* 1. Top Reader Header + Progress Bar */}
-      <header
-        className="sticky top-0 z-40 border-b transition-colors"
-        style={{
-          backgroundColor: theme.panel,
-          borderColor: theme.border,
-        }}
-      >
-        <div className="w-full px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3">
-          {/* Left: Menu Toggle + Brand Badge */}
-          <div className="flex items-center gap-2.5">
-            {/* Desktop Reading Settings Menu Button */}
-            <button
-              onClick={() => setIsSettingsDrawerOpen((prev) => !prev)}
-              aria-label="Toggle Reading Settings Menu"
-              title="Open Reading Settings"
-              className={`${
-                isCompactPreview ? 'hidden' : 'hidden lg:inline-flex'
-              } items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all hover:opacity-90`}
-              style={
-                isSettingsDrawerOpen
-                  ? {
-                      backgroundColor: theme.accentBg,
-                      borderColor: theme.accent,
-                      color: theme.accentText,
-                    }
-                  : {
-                      backgroundColor: theme.bg,
-                      borderColor: theme.border,
-                      color: theme.text,
-                    }
-              }
-            >
-              <Menu className="w-4 h-4" />
-              <span>Settings</span>
-            </button>
-
-            <button
-              onClick={onBack}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-black text-white text-sm shadow-sm transition-transform active:scale-95"
-              style={{ backgroundColor: theme.accent }}
-              title="Return to Library"
-            >
-              NR
-            </button>
-            <div className="flex flex-col">
-              <span className="font-extrabold text-sm sm:text-base tracking-tight leading-none">
-                NeuroRead
-              </span>
-              <span
-                className="text-[10px] font-medium hidden sm:inline mt-0.5"
-                style={{ color: theme.muted }}
-              >
-                Inclusive Digital Library
-              </span>
-            </div>
-          </div>
-
-          {/* Center: Search Bar (Desktop only) */}
-          <div className={`${isCompactPreview ? 'hidden' : 'hidden lg:flex'} flex-1 max-w-sm mx-4`}>
-            <button
-              onClick={onOpenSearch}
-              className="w-full flex items-center gap-2 rounded-full px-4 py-1.5 text-xs border transition-colors"
-              style={{
-                backgroundColor: theme.bg,
-                borderColor: theme.border,
-                color: theme.muted,
-              }}
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>Search books...</span>
-            </button>
-          </div>
-
-          {/* Right Actions */}
-          <div className="flex items-center gap-2">
-            {/* Desktop Add File & Tools */}
-            <button
-              onClick={onOpenAddFile}
-              className={`${isCompactPreview ? 'hidden' : 'hidden sm:inline-flex'} items-center gap-1.5 text-white font-bold text-xs px-3.5 py-1.5 rounded-full transition-all shadow-sm hover:opacity-90`}
-              style={{ backgroundColor: theme.accent }}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add File</span>
-            </button>
-
-            <button
-              onClick={handleAddHighlight}
-              title="Highlight current passage"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center transition-colors"
-              style={{ borderColor: theme.border, color: theme.text }}
-            >
-              <Clock className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() =>
-                setColorTheme((prev) => (prev === 'contrast' ? 'cream' : 'contrast'))
-              }
-              title="Quick toggle theme"
-              className={`${isCompactPreview ? 'hidden' : 'hidden sm:flex'} w-9 h-9 rounded-full border items-center justify-center transition-colors`}
-              style={{ borderColor: theme.border, color: theme.text }}
-            >
-              <Eye className="w-4 h-4" />
-            </button>
-
-            {/* Mobile Menu / Back to Library */}
-            <button
-              onClick={onBack}
-              title="Back to Library"
-              className={`${isCompactPreview ? 'flex' : 'flex lg:hidden'} w-8 h-8 rounded-full border items-center justify-center transition-colors`}
-              style={{ borderColor: theme.border, color: theme.text }}
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            {/* Desktop Profile & Exit */}
-            <button
-              onClick={onOpenProfile}
-              className={`${isCompactPreview ? 'hidden' : 'hidden lg:inline-flex'} items-center px-3 py-1.5 rounded-full border text-xs font-semibold`}
-              style={{ borderColor: theme.border }}
-            >
-              Alex Morgan
-            </button>
-            <button
-              onClick={onBack}
-              className={`${isCompactPreview ? 'hidden' : 'hidden lg:inline-flex'} items-center px-4 py-1.5 rounded-full font-bold text-xs hover:opacity-90 transition-opacity`}
-              style={{ backgroundColor: theme.text, color: theme.bg }}
-            >
-              Exit Reader
-            </button>
-          </div>
-        </div>
-
-        {/* Thin Accent Progress Bar */}
-        <div className="w-full h-[3px] bg-black/10">
-          <div
-            className="h-full transition-all duration-500"
-            style={{
-              width: `${isMarkedRead ? 100 : doc.progress}%`,
-              backgroundColor: theme.accent,
-            }}
-          />
-        </div>
-      </header>
-
-      {/* 2. Main Workspace (Collapsible Docked Left Settings + Reader + AI Assistant) */}
-      <div className={`flex-1 w-full grid grid-cols-1 ${isCompactPreview ? '' : 'lg:grid-cols-12'}`}>
-        {/* LEFT PANE: READING SETTINGS (Docked in grid when clicked on desktop, tab === 'settings' on mobile) */}
-        <aside
-          className={`${
-            mobileTab === 'settings' ? 'block' : 'hidden'
-          } ${
-            isCompactPreview
-              ? ''
-              : isSettingsDrawerOpen
-              ? 'lg:block lg:col-span-3 lg:pb-8'
-              : 'lg:hidden'
-          } border-r p-4 sm:p-5 pb-28 overflow-y-auto`}
-          style={{
-            backgroundColor: theme.panel,
-            borderColor: theme.border,
-          }}
-        >
-          <div className="flex items-center justify-between mb-3">
-            <p
-              className="text-[11px] font-bold uppercase tracking-widest"
-              style={{ color: theme.muted }}
-            >
-              Reading Settings
-            </p>
-            {!isCompactPreview && (
-              <button
-                onClick={() => setIsSettingsDrawerOpen(false)}
-                aria-label="Close Reading Settings"
-                title="Hide Reading Settings"
-                className="hidden lg:flex w-6 h-6 rounded-md border items-center justify-center hover:opacity-80 transition-opacity"
-                style={{ borderColor: theme.border, color: theme.muted }}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Sub-tabs: Reading | Tools */}
-          <div
-            className="grid grid-cols-2 p-1 rounded-xl border mb-5"
-            style={{ backgroundColor: theme.bg, borderColor: theme.border }}
+      {/* ── A. TOP NAVIGATION HEADER ─────────────────────────────────────── */}
+      <header className="sticky top-0 z-40 h-[68px] bg-[#FCFBF9]/95 backdrop-blur-sm border-b border-[#E8E4DC] px-4 sm:px-6 flex items-center justify-between gap-4">
+        {/* Left: Brand mark + My library */}
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-2.5 group cursor-pointer"
+            title="Return to Library"
           >
-            <button
-              onClick={() => setSettingsTab('reading')}
-              className="py-1.5 rounded-lg text-xs font-bold transition-all"
-              style={
-                settingsTab === 'reading'
-                  ? { backgroundColor: theme.accentBg, color: theme.accentText }
-                  : { color: theme.muted }
-              }
-            >
-              Reading
-            </button>
-            <button
-              onClick={() => setSettingsTab('tools')}
-              className="py-1.5 rounded-lg text-xs font-bold transition-all"
-              style={
-                settingsTab === 'tools'
-                  ? { backgroundColor: theme.accentBg, color: theme.accentText }
-                  : { color: theme.muted }
-              }
-            >
-              Tools
-            </button>
-          </div>
-
-          {settingsTab === 'reading' ? (
-            <div className="space-y-4">
-              {/* Slider 1: Font Size */}
-              <div>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-medium">Font Size</span>
-                  <span
-                    className="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono"
-                    style={{ backgroundColor: theme.accentBg, color: theme.accentText }}
-                  >
-                    {fontSize}px
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="14"
-                  max="32"
-                  step="1"
-                  value={fontSize}
-                  onChange={(e) => setFontSize(Number(e.target.value))}
-                  className="reader-slider"
-                />
-              </div>
-
-              {/* Slider 2: Letter Spacing */}
-              <div>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-medium">Letter Spacing</span>
-                  <span
-                    className="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono"
-                    style={{ backgroundColor: theme.accentBg, color: theme.accentText }}
-                  >
-                    {letterSpacing.toFixed(2)}em
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="0.3"
-                  step="0.01"
-                  value={letterSpacing}
-                  onChange={(e) => setLetterSpacing(Number(e.target.value))}
-                  className="reader-slider"
-                />
-              </div>
-
-              {/* Slider 3: Line Height */}
-              <div>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-medium">Line Height</span>
-                  <span
-                    className="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono"
-                    style={{ backgroundColor: theme.accentBg, color: theme.accentText }}
-                  >
-                    {lineHeight.toFixed(1)}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="1.2"
-                  max="2.5"
-                  step="0.1"
-                  value={lineHeight}
-                  onChange={(e) => setLineHeight(Number(e.target.value))}
-                  className="reader-slider"
-                />
-              </div>
-
-              {/* Slider 4: Word Spacing */}
-              <div>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-medium">Word Spacing</span>
-                  <span
-                    className="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono"
-                    style={{ backgroundColor: theme.accentBg, color: theme.accentText }}
-                  >
-                    {wordSpacing.toFixed(1)}em
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="0.4"
-                  step="0.02"
-                  value={wordSpacing}
-                  onChange={(e) => setWordSpacing(Number(e.target.value))}
-                  className="reader-slider"
-                />
-              </div>
-
-              {/* Slider 5: Paragraph Gap */}
-              <div>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-medium">Paragraph Gap</span>
-                  <span
-                    className="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono"
-                    style={{ backgroundColor: theme.accentBg, color: theme.accentText }}
-                  >
-                    {paragraphGap.toFixed(1)}em
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0.5"
-                  max="3.0"
-                  step="0.1"
-                  value={paragraphGap}
-                  onChange={(e) => setParagraphGap(Number(e.target.value))}
-                  className="reader-slider"
-                />
-              </div>
-
-              {/* Reading Font Dropdown */}
-              <div className="pt-1">
-                <label className="block text-xs font-medium mb-1.5">Reading Font</label>
-                <div className="relative">
-                  <select
-                    value={readingFont}
-                    onChange={(e) => setReadingFont(e.target.value)}
-                    className="w-full appearance-none rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none"
-                    style={{
-                      backgroundColor: theme.bg,
-                      borderColor: theme.border,
-                      color: theme.text,
-                    }}
-                  >
-                    <option value="lexend">Lexend (Recommended)</option>
-                    <option value="inter">Inter (Clean Sans)</option>
-                    <option value="dyslexic">OpenDyslexic</option>
-                    <option value="atkinson">Atkinson Hyperlegible</option>
-                    <option value="serif">Georgia (Classic Serif)</option>
-                  </select>
-                  <ChevronDown
-                    className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    style={{ color: theme.muted }}
-                  />
-                </div>
-              </div>
-
-              {/* Color Theme Selector */}
-              <div className="pt-2">
-                <p
-                  className="text-[11px] font-bold uppercase tracking-widest mb-2.5"
-                  style={{ color: theme.muted }}
-                >
-                  Color Theme
-                </p>
-
-                <div className="grid grid-cols-2 gap-2">
-                  {['cream', 'sky', 'sage', 'dark'].map((key) => {
-                    const t = COLOR_THEMES[key];
-                    const isSelected = colorTheme === key;
-                    return (
-                      <button
-                        key={key}
-                        onClick={() => setColorTheme(key)}
-                        className="py-2 px-3 rounded-xl text-xs font-bold border transition-all"
-                        style={{
-                          backgroundColor: t.bg,
-                          color: t.text,
-                          borderColor: isSelected ? t.accent : t.border,
-                          boxShadow: isSelected ? `0 0 0 2px ${t.accent}` : 'none',
-                        }}
-                      >
-                        {t.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Contrast Theme Full Width Pill */}
-                <button
-                  onClick={() => setColorTheme('contrast')}
-                  className="w-full mt-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition-all"
-                  style={{
-                    backgroundColor: '#070908',
-                    color: '#ffffff',
-                    borderColor: colorTheme === 'contrast' ? '#427652' : '#2a332d',
-                    boxShadow: colorTheme === 'contrast' ? '0 0 0 1px #427652' : 'none',
-                  }}
-                >
-                  Contrast {colorTheme === 'contrast' ? '(selected)' : ''}
-                </button>
-              </div>
-            </div>
-          ) : (
-            /* Tools Tab */
-            <div className="space-y-4">
-              <div
-                className="p-3.5 rounded-xl border flex items-center justify-between"
-                style={{ backgroundColor: theme.bg, borderColor: theme.border }}
-              >
-                <div>
-                  <p className="text-xs font-bold">Reading Ruler</p>
-                  <p className="text-[11px]" style={{ color: theme.muted }}>
-                    Horizontal focus guide band
-                  </p>
-                </div>
-                <button
-                  onClick={() => setReadingRuler(!readingRuler)}
-                  className="w-10 h-5 rounded-full transition-colors relative"
-                  style={{ backgroundColor: readingRuler ? theme.accent : '#2a302c' }}
-                >
-                  <span
-                    className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                      readingRuler ? 'left-5' : 'left-0.5'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div
-                className="p-3.5 rounded-xl border flex items-center justify-between"
-                style={{ backgroundColor: theme.bg, borderColor: theme.border }}
-              >
-                <div>
-                  <p className="text-xs font-bold">Bionic Reading</p>
-                  <p className="text-[11px]" style={{ color: theme.muted }}>
-                    Bold word starts for ADHD focus
-                  </p>
-                </div>
-                <button
-                  onClick={() => setBionicReading(!bionicReading)}
-                  className="w-10 h-5 rounded-full transition-colors relative"
-                  style={{ backgroundColor: bionicReading ? theme.accent : '#2a302c' }}
-                >
-                  <span
-                    className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                      bionicReading ? 'left-5' : 'left-0.5'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div
-                className="p-3.5 rounded-xl border"
-                style={{ backgroundColor: theme.bg, borderColor: theme.border }}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold flex items-center gap-1.5">
-                    <Highlighter className="w-3.5 h-3.5" style={{ color: theme.accentText }} />
-                    Saved Highlights ({highlights.length})
-                  </span>
-                  {highlights.length > 0 && (
-                    <button
-                      onClick={() => setHighlights([])}
-                      className="text-[11px] text-rose-400 hover:underline"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                {highlights.length === 0 ? (
-                  <p className="text-[11px]" style={{ color: theme.muted }}>
-                    Select text or tap the clock icon to save highlights.
-                  </p>
-                ) : (
-                  <ul className="space-y-1.5 max-h-40 overflow-y-auto">
-                    {highlights.map((h, i) => (
-                      <li
-                        key={i}
-                        className="text-[11px] p-2 rounded-lg border line-clamp-2"
-                        style={{ borderColor: theme.border }}
-                      >
-                        "{h}"
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          )}
-        </aside>
-
-        {/* CENTER PANE: READING CANVAS (Desktop col-span-8, Mobile tab === 'reader') */}
-        <section
-          ref={readingPaneRef}
-          onMouseMove={(e) => {
-            if (readingRuler && readingPaneRef.current) {
-              const rect = readingPaneRef.current.getBoundingClientRect();
-              setRulerY(e.clientY - rect.top);
-            }
-          }}
-          onMouseUp={handleTextSelection}
-          className={`${
-            mobileTab === 'reader' ? 'flex' : 'hidden'
-          } ${
-            isCompactPreview
-              ? ''
-              : isSettingsDrawerOpen
-              ? 'lg:flex lg:col-span-5 lg:px-7 lg:pb-0'
-              : 'lg:flex lg:col-span-8 lg:px-8 lg:pb-0'
-          } flex-col justify-between relative px-4 sm:px-6 py-5 sm:py-6 pb-28 min-h-[calc(100vh-64px)]`}
-        >
-          {/* Optional Reading Ruler Focus Band */}
-          {readingRuler && (
-            <div
-              className="pointer-events-none absolute left-0 right-0 h-11 transition-all duration-75 z-10 border-y"
-              style={{
-                top: Math.max(80, rulerY - 22),
-                backgroundColor: isDarkTheme
-                  ? 'rgba(116, 198, 142, 0.12)'
-                  : 'rgba(61, 107, 75, 0.12)',
-                borderColor: theme.accent,
-              }}
-            />
-          )}
-
-          <div className="w-full">
-            {/* Back Link + Desktop Quick Settings Toggle */}
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <button
-                onClick={onBack}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold hover:opacity-80 transition-opacity"
-                style={{ color: theme.muted }}
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span className={isSimulatedMobile ? 'inline' : 'sm:hidden'}>Library</span>
-                <span className={isSimulatedMobile ? 'hidden' : 'hidden sm:inline'}>Back to Library</span>
-              </button>
-
-              <button
-                onClick={() => setIsSettingsDrawerOpen((prev) => !prev)}
-                className={`${
-                  isCompactPreview ? 'hidden' : 'hidden lg:inline-flex'
-                } items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-all hover:opacity-90`}
-                style={
-                  isSettingsDrawerOpen
-                    ? {
-                        backgroundColor: theme.accentBg,
-                        borderColor: theme.accent,
-                        color: theme.accentText,
-                      }
-                    : {
-                        backgroundColor: theme.panel,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      }
-                }
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: theme.accentText }} />
-                <span>Reading Settings</span>
-              </button>
-            </div>
-
-            {/* Title & Author */}
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
-              {doc.title}
-            </h1>
-            <p className="text-xs sm:text-sm mt-1" style={{ color: theme.muted }}>
-              {doc.author}{' '}
-              <span className={isSimulatedMobile ? 'inline' : 'sm:hidden'}>· {doc.readTime}</span>
-            </p>
-
-            {/* Desktop Metadata & Marked as Read Row */}
-            <div
-              className={`${isSimulatedMobile ? 'hidden' : 'hidden sm:flex'} items-center justify-between gap-3 mt-4 pb-4 border-b text-xs`}
-              style={{ borderColor: theme.border, color: theme.muted }}
-            >
-              <div className="flex items-center gap-3">
-                <span>{doc.readTime}</span>
-                <span>{isMarkedRead ? '100% complete' : `${doc.progress}% complete`}</span>
-                <span>{highlights.length} highlights</span>
-              </div>
-
-              <button
-                onClick={() => setIsMarkedRead(!isMarkedRead)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold transition-all"
-                style={
-                  isMarkedRead
-                    ? {
-                        backgroundColor: theme.accentBg,
-                        borderColor: theme.accent,
-                        color: theme.accentText,
-                      }
-                    : { borderColor: theme.border, color: theme.muted }
-                }
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>{isMarkedRead ? 'Marked as Read' : 'Mark as Read'}</span>
-              </button>
-            </div>
-
-            {/* Dynamic Accessible Text Content */}
-            <article
-              className="mt-6 sm:mt-8 pb-16 select-text"
-              style={{
-                fontFamily: fontFamilyMap[readingFont],
-                fontSize: `${fontSize}px`,
-                letterSpacing: `${letterSpacing}em`,
-                lineHeight: lineHeight,
-                wordSpacing: `${wordSpacing}em`,
-              }}
-            >
-              {doc.paragraphs.map((para, idx) => {
-                const isActiveSpoken = isPlaying && activeParaIndex === idx;
-                return (
-                  <p
-                    key={idx}
-                    style={{
-                      marginBottom: `${paragraphGap}em`,
-                      borderLeft: isActiveSpoken ? `3px solid ${theme.accent}` : 'none',
-                      paddingLeft: isActiveSpoken ? '12px' : '0px',
-                    }}
-                    className="transition-all duration-200"
-                  >
-                    {renderInteractiveParagraph(para)}
-                  </p>
-                );
-              })}
-            </article>
-          </div>
-
-          {/* Floating Bottom Audio Player Bar */}
-          <div
-            className={`mt-4 flex justify-center sticky ${
-              isCompactPreview ? 'bottom-16' : 'bottom-20 lg:bottom-0'
-            } z-20 pt-6 pb-5 pointer-events-none`}
-            style={{
-              background: `linear-gradient(to top, ${theme.bg} 65%, transparent)`,
-            }}
-          >
-            <div
-              className="pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full border shadow-2xl backdrop-blur-md"
-              style={{
-                backgroundColor: isDarkTheme ? 'rgba(12, 16, 14, 0.96)' : 'rgba(255, 255, 255, 0.96)',
-                borderColor: theme.border,
-              }}
-            >
-              {/* Stop */}
-              <button
-                onClick={handleStopAudio}
-                aria-label="Stop audio"
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center hover:opacity-80 transition-opacity"
-                style={{ borderColor: theme.border }}
-              >
-                <Square className="w-3 h-3 fill-current" />
-              </button>
-
-              {/* Play / Pause */}
-              <button
-                onClick={handleTogglePlay}
-                aria-label={isPlaying ? 'Pause' : 'Play'}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white shadow-md transition-transform active:scale-95"
-                style={{ backgroundColor: theme.accent }}
-              >
-                {isPlaying ? (
-                  <Pause className="w-4 h-4 fill-white" />
-                ) : (
-                  <Play className="w-4 h-4 fill-white ml-0.5" />
-                )}
-              </button>
-
-              {/* Next / Skip */}
-              <button
-                onClick={handleNextParagraph}
-                aria-label="Next paragraph"
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center hover:opacity-80 transition-opacity"
-                style={{ borderColor: theme.border }}
-              >
-                <FastForward className="w-3.5 h-3.5" />
-              </button>
-
-              {/* Speed Pills */}
-              {[1, 1.5, 2].map((spd) => {
-                const isActive = playbackSpeed === spd;
-                return (
-                  <button
-                    key={spd}
-                    onClick={() => handleSpeedChange(spd)}
-                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      spd === 1.5
-                        ? isSimulatedMobile
-                          ? 'hidden'
-                          : 'hidden sm:inline-flex'
-                        : 'inline-flex'
-                    }`}
-                    style={
-                      isActive
-                        ? { backgroundColor: theme.accent, color: '#ffffff' }
-                        : {
-                            border: `1px solid ${theme.border}`,
-                            color: theme.text,
-                          }
-                    }
-                  >
-                    {spd}x
-                  </button>
-                );
-              })}
-
-              <span
-                className={`${isSimulatedMobile ? 'hidden' : 'hidden sm:inline'} text-xs font-medium px-2`}
-                style={{ color: theme.muted }}
-              >
-                {ttsStatus}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        {/* RIGHT PANE: AI READING ASSISTANT (Desktop col-span-4, Mobile tab === 'assistant') */}
-        <aside
-          className={`${
-            mobileTab === 'assistant' ? 'block' : 'hidden'
-          } ${isCompactPreview ? '' : 'lg:block lg:col-span-4 lg:pb-8'} border-l p-4 sm:p-5 pb-28 overflow-y-auto`}
-          style={{
-            backgroundColor: theme.panel,
-            borderColor: theme.border,
-          }}
-        >
-          {/* Header Row */}
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <h2
-              className="text-base sm:text-lg font-extrabold tracking-tight"
-              style={{ color: theme.accentText }}
-            >
-              AI Reading Assistant
-            </h2>
+            <span className="w-8 h-8 rounded-lg bg-[#3A4A2D] text-[#FAF5EA] flex items-center justify-center shadow-xs group-hover:bg-[#425135] transition-colors">
+              <BookOpen className="w-4 h-4" />
+            </span>
             <span
-              className="text-[10.5px] font-semibold px-2.5 py-1 rounded-full border"
-              style={{ borderColor: theme.border, color: theme.text }}
+              className="text-lg font-bold tracking-tight text-[#1E201D] hidden sm:inline"
+              style={{ fontFamily: FONT_FAMILIES.serif }}
             >
-              Tap a word to explain it
+              NeuroReader
+            </span>
+          </button>
+
+          <span className="h-5 w-px bg-[#E5E1D8] hidden sm:block" />
+
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#6E6D67] hover:text-[#1E201D] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>My library</span>
+          </button>
+        </div>
+
+        {/* Center: Book Title & Author */}
+        <div className="hidden md:flex flex-col items-center min-w-0 max-w-md text-center">
+          <span
+            className="text-sm font-semibold text-[#1E201D] truncate max-w-full"
+            style={{ fontFamily: FONT_FAMILIES.serif }}
+          >
+            {bookTitle}
+          </span>
+          <span className="text-[11px] text-[#8B887F] truncate max-w-full">{bookAuthor}</span>
+        </div>
+
+        {/* Right: Progress + Actions */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Compact header progress */}
+          <div className="hidden sm:flex items-center gap-2 mr-1">
+            <div className="w-16 h-1 rounded-full bg-[#E5E1D8] overflow-hidden">
+              <div
+                className="h-full bg-[#3A4A2D] rounded-full transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-semibold text-[#6E6D67] tabular-nums w-8">
+              {progressPct}%
             </span>
           </div>
 
-          {/* 3 Action Cards: Simplify | Structure | Selected */}
-          <div className="grid grid-cols-3 gap-2 mb-4">
+          <button
+            type="button"
+            onClick={() => setIsBookmarked((v) => !v)}
+            title={isBookmarked ? 'Remove bookmark' : 'Bookmark this spread'}
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+              isBookmarked
+                ? 'bg-[#E4EAD9] text-[#3A4A2D]'
+                : 'text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D]'
+            }`}
+          >
+            <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-[#3A4A2D]' : ''}`} />
+          </button>
+
+          {/* Aa Typography popover */}
+          <div className="relative">
             <button
-              onClick={handleSimplify}
-              className="p-2.5 sm:p-3 rounded-2xl border text-center transition-all hover:opacity-90"
-              style={{
-                backgroundColor: aiTab === 'simplify' ? theme.accentBg : theme.bg,
-                borderColor: aiTab === 'simplify' ? theme.accent : theme.border,
-              }}
+              type="button"
+              onClick={() => setIsTypographyOpen((v) => !v)}
+              title="Typography settings"
+              className={`h-8 px-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                isTypographyOpen
+                  ? 'bg-[#E4EAD9] border-[#C9D5B9] text-[#3A4A2D]'
+                  : 'bg-white border-[#E5E1D8] text-[#1E201D] hover:bg-[#F6F4EF]'
+              }`}
+              style={{ fontFamily: FONT_FAMILIES.serif }}
             >
-              <p className="text-xs sm:text-sm font-extrabold">Simplify</p>
-              <p className="text-[10px] leading-tight mt-0.5" style={{ color: theme.muted }}>
-                Make easier to read
-              </p>
+              Aa
             </button>
 
-            <button
-              onClick={handleStructure}
-              className="p-2.5 sm:p-3 rounded-2xl border text-center transition-all hover:opacity-90"
-              style={{
-                backgroundColor: aiTab === 'structure' ? theme.accentBg : theme.bg,
-                borderColor: aiTab === 'structure' ? theme.accent : theme.border,
-              }}
-            >
-              <p className="text-xs sm:text-sm font-extrabold">Structure</p>
-              <p className="text-[10px] leading-tight mt-0.5" style={{ color: theme.muted }}>
-                Bullets &amp; headings
-              </p>
-            </button>
-
-            <button
-              onClick={handleSimplifySelected}
-              className="p-2.5 sm:p-3 rounded-2xl border text-center transition-all hover:opacity-90"
-              style={{
-                backgroundColor: aiTab === 'selected' ? theme.accentBg : theme.bg,
-                borderColor: aiTab === 'selected' ? theme.accent : theme.border,
-              }}
-            >
-              <p className="text-xs sm:text-sm font-extrabold">Selected</p>
-              <p className="text-[10px] leading-tight mt-0.5" style={{ color: theme.muted }}>
-                Simplify selection
-              </p>
-            </button>
-          </div>
-
-          {/* Divider */}
-          <div className="h-px my-4" style={{ backgroundColor: theme.border }} />
-
-          {/* Translate Text Section */}
-          <div className="mb-5">
-            <label className="block text-xs font-bold mb-2">Translate Text</label>
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <select
-                  value={targetLang}
-                  onChange={(e) => setTargetLang(e.target.value)}
-                  className="w-full appearance-none rounded-full border px-4 py-2 text-xs font-semibold focus:outline-none"
-                  style={{
-                    backgroundColor: theme.bg,
-                    borderColor: theme.border,
-                    color: theme.text,
-                  }}
-                >
-                  {translationLanguages.map((lang) => (
-                    <option key={lang.code} value={lang.code}>
-                      {lang.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="w-3.5 h-3.5 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  style={{ color: theme.muted }}
-                />
-              </div>
-
-              <button
-                onClick={handleTranslate}
-                className="px-5 py-2 rounded-full text-white font-bold text-xs transition-opacity hover:opacity-90 shadow-sm"
-                style={{ backgroundColor: theme.accent }}
-              >
-                Translate
-              </button>
-            </div>
-          </div>
-
-          {/* Warm Cream Assistant Output Card */}
-          {assistantOutput.visible && (
-            <div className="bg-[#f5f0e1] text-[#1c1917] rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-lg border border-[#e3dac4] animate-in fade-in duration-200">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="text-[10.5px] font-extrabold tracking-widest uppercase text-[#3d6b4b]">
-                  {assistantOutput.title}
-                </span>
-
-                <div className="flex items-center gap-1.5">
+            {isTypographyOpen && (
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#FCFBF9] border border-[#E5E1D8] shadow-xl p-4 space-y-3 z-50">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#6E6D67]">
+                    Typography
+                  </span>
                   <button
-                    onClick={handleCopyOutput}
-                    className="px-3 py-1 rounded-xl bg-[#0e1210] text-white text-xs font-bold hover:bg-neutral-800 transition-colors"
-                  >
-                    {copied ? 'Copied!' : 'Copy'}
-                  </button>
-                  <button
-                    onClick={() =>
-                      setAssistantOutput((prev) => ({ ...prev, visible: false }))
-                    }
-                    aria-label="Close assistant card"
-                    className="w-7 h-7 rounded-xl bg-[#0e1210] text-white flex items-center justify-center hover:bg-neutral-800 transition-colors"
+                    type="button"
+                    onClick={() => setIsTypographyOpen(false)}
+                    className="text-[#8B887F] hover:text-[#1E201D]"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              </div>
 
-              {isLoadingAI ? (
-                <div className="py-4 text-xs text-neutral-600 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 animate-spin text-[#3d6b4b]" />
-                  <span>Thinking...</span>
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-[#6E6D67]">Font size</span>
+                    <span className="font-semibold tabular-nums">{fontSize}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="13"
+                    max="22"
+                    value={fontSize}
+                    onChange={(e) => setFontSize(Number(e.target.value))}
+                    className="w-full accent-[#3A4A2D]"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-[#6E6D67]">Line spacing</span>
+                    <span className="font-semibold tabular-nums">{lineHeight.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="1.35"
+                    max="2.15"
+                    step="0.05"
+                    value={lineHeight}
+                    onChange={(e) => setLineHeight(Number(e.target.value))}
+                    className="w-full accent-[#3A4A2D]"
+                  />
+                </div>
+
+                <div>
+                  <p className="text-xs text-[#6E6D67] mb-1.5">Typeface</p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: 'serif', label: 'Serif' },
+                      { id: 'lexend', label: 'Lexend' },
+                      { id: 'inter', label: 'Inter' },
+                      { id: 'dyslexic', label: 'Dyslexic' },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setFontKey(f.id)}
+                        className={`py-1.5 px-2 rounded-lg text-xs font-semibold border transition-colors ${
+                          fontKey === f.id
+                            ? 'bg-[#E4EAD9] border-[#BFCFB0] text-[#3A4A2D]'
+                            : 'bg-white border-[#E5E1D8] text-[#52524D] hover:bg-[#F6F4EF]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            className="hidden sm:flex w-8 h-8 rounded-lg items-center justify-center text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D] transition-colors cursor-pointer"
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            title="Account"
+            className="w-8 h-8 rounded-full bg-[#E4EAD9] border border-[#CFD9C1] text-[#3A4A2D] flex items-center justify-center hover:bg-[#D8E2C8] transition-colors cursor-pointer"
+          >
+            <User className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile View Switcher (Reader vs Assistant) */}
+      <div className={`${isCompact ? 'flex' : 'flex lg:hidden'} bg-[#FCFBF9] border-b border-[#E8E4DC] px-4 py-2 gap-2`}>
+        <button
+          type="button"
+          onClick={() => setMobilePane('reader')}
+          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+            mobilePane === 'reader' ? 'bg-[#E4EAD9] text-[#3A4A2D]' : 'text-[#6E6D67]'
+          }`}
+        >
+          Reader
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('assistant')}
+          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+            mobilePane === 'assistant' ? 'bg-[#E4EAD9] text-[#3A4A2D]' : 'text-[#6E6D67]'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Reading assistant</span>
+        </button>
+      </div>
+
+      {/* ── B. MAIN WORKSPACE: LEFT READER PANE + RIGHT ASSISTANT SIDEBAR ── */}
+      <div className="flex-1 flex flex-col lg:flex-row min-h-[calc(100vh-68px)]">
+        {/* LEFT READER PANE (~72% on desktop) */}
+        <main
+          className={`${
+            mobilePane === 'reader' ? 'flex' : 'hidden'
+          } ${isCompact ? '' : 'lg:flex'} flex-1 flex-col justify-between px-4 sm:px-8 lg:px-10 py-6 sm:py-7 min-w-0`}
+        >
+          {/* Chapter Header Strip */}
+          <div className="flex items-start justify-between gap-4 max-w-[980px] w-full mx-auto mb-5">
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-bold tracking-[0.16em] uppercase text-[#8B887F] mb-1">
+                CHAPTER {String(currentChapter.number).padStart(2, '0')} /{' '}
+                {String(totalSpreads).padStart(2, '0')}
+              </p>
+              <h1
+                className="text-2xl sm:text-[32px] font-normal text-[#1E201D] leading-tight tracking-tight truncate"
+                style={{ fontFamily: FONT_FAMILIES.serif }}
+              >
+                {currentChapter.title}
+              </h1>
+              <p className="text-xs text-[#6E6D67] mt-1">
+                {bookTitle} ·{' '}
+                {isRealPdfMode
+                  ? `${totalPagesCount} page${totalPagesCount === 1 ? '' : 's'} · Real PDF`
+                  : doc?.readTime || `${Math.max(5, Math.round(totalPagesCount * 1.5))} min read`}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsContentsOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#FCFBF9] hover:bg-white border border-[#E5E1D8] text-xs font-semibold text-[#1E201D] shadow-2xs transition-colors flex-shrink-0 cursor-pointer"
+            >
+              <List className="w-3.5 h-3.5 text-[#6E6D67]" />
+              <span>Contents</span>
+            </button>
+          </div>
+
+          {/* Book Spread Stage */}
+          <div className="relative flex-1 flex items-center justify-center max-w-[1040px] w-full mx-auto my-2">
+            {/* Floating Left Page-Turn Button */}
+            {viewMode !== 'list' && (
+              <button
+                type="button"
+                disabled={!canGoPrev}
+                onClick={goPrev}
+                aria-label="Previous spread"
+                className="hidden sm:flex absolute left-0 xl:-left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#FCFBF9] border border-[#E5E1D8] shadow-md items-center justify-center text-[#1E201D] hover:bg-white disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
+
+            {/* Layered Parchment Book Container */}
+            <div
+              className={`w-full max-w-[920px] transition-transform duration-200 ${
+                isTurning === 'next'
+                  ? '-translate-x-2 opacity-85'
+                  : isTurning === 'prev'
+                  ? 'translate-x-2 opacity-85'
+                  : 'translate-x-0 opacity-100'
+              }`}
+              style={!isRealPdfMode ? { transform: `scale(${zoom / 100})`, transformOrigin: 'top center' } : undefined}
+            >
+              {pdfLoading ? (
+                <div className="rounded-xl bg-[#FAF5EA] border border-[#DDD3C0] shadow-[0_22px_50px_rgba(45,38,24,0.12)] min-h-[520px] flex flex-col items-center justify-center gap-3 p-10">
+                  <Loader2 className="w-7 h-7 animate-spin text-[#425135]" />
+                  <p className="text-sm font-semibold text-[#1E201D]">Loading PDF document...</p>
+                  <p className="text-xs text-[#8B887F]">Preparing crisp page rendering from secure storage</p>
+                </div>
+              ) : pdfError ? (
+                <div className="rounded-xl bg-[#FAF5EA] border border-[#DDD3C0] shadow-[0_22px_50px_rgba(45,38,24,0.12)] min-h-[420px] flex flex-col items-center justify-center gap-3 p-10 text-center">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+                    <AlertCircle className="w-5 h-5" />
+                  </div>
+                  <p className="text-sm font-bold text-[#1E201D]">Could not open PDF</p>
+                  <p className="text-xs text-[#6E6D67] max-w-sm">{pdfError}</p>
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="mt-2 px-4 py-2 rounded-full bg-[#425135] hover:bg-[#344229] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Return to Library
+                  </button>
+                </div>
+              ) : viewMode === 'list' ? (
+                <div className="space-y-4 max-h-[680px] overflow-y-auto pr-1">
+                  {Array.from({ length: totalPagesCount }, (_, idx) => {
+                    const pNum = idx + 1;
+                    return (
+                      <div
+                        key={pNum}
+                        className="rounded-xl bg-[#FAF5EA] border border-[#E2D8C6] shadow-sm overflow-hidden"
+                      >
+                        {isRealPdfMode ? (
+                          <div className="p-3 sm:p-5">
+                            <PdfPageCanvas
+                              pdfDoc={pdfDoc}
+                              pageNumber={pNum}
+                              zoom={zoom}
+                              onPageText={handlePageText}
+                            />
+                            <div className="pt-3 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
+                              {pNum}
+                            </div>
+                          </div>
+                        ) : (
+                          renderPageContent(fallbackPages[idx], pNum, idx % 2 === 1)
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : viewMode === 'single' ? (
+                <div className="mx-auto max-w-[680px] rounded-xl bg-[#FAF5EA] border border-[#DED4C0] shadow-[0_18px_40px_rgba(45,38,24,0.12)] min-h-[520px] overflow-hidden">
+                  {isRealPdfMode ? (
+                    <div className="p-3 sm:p-5">
+                      <PdfPageCanvas
+                        pdfDoc={pdfDoc}
+                        pageNumber={singlePageIndex + 1}
+                        zoom={zoom}
+                        onPageText={handlePageText}
+                      />
+                      <div className="pt-3 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
+                        {singlePageIndex + 1}
+                      </div>
+                    </div>
+                  ) : (
+                    renderPageContent(
+                      fallbackPages[singlePageIndex],
+                      singlePageIndex + 1,
+                      singlePageIndex % 2 === 1
+                    )
+                  )}
                 </div>
               ) : (
-                <p className="text-xs sm:text-[13.5px] leading-relaxed font-medium whitespace-pre-line text-[#1f1e1b]">
-                  {assistantOutput.body}
-                </p>
+                /* Default: Two-page Book Spread with layered paper edges */
+                <div className="relative">
+                  {/* Subtle layered paper stack under book */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-1.5 -bottom-1.5 h-4 rounded-b-xl bg-[#D5C9B4] border border-[#C3B59E]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-3 -bottom-3 h-4 rounded-b-xl bg-[#C6B8A0]/70"
+                  />
+
+                  <div className="relative grid grid-cols-1 md:grid-cols-2 rounded-xl overflow-hidden bg-[#FAF5EA] border border-[#DDD3C0] shadow-[0_22px_50px_rgba(45,38,24,0.14)] min-h-[500px] sm:min-h-[540px]">
+                    {/* Center spine shading */}
+                    <div
+                      aria-hidden="true"
+                      className="hidden md:block pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-10 z-10 bg-gradient-to-r from-transparent via-[#1E1A12]/[0.07] to-transparent"
+                    />
+                    <div className="border-b md:border-b-0 md:border-r border-[#E6DCCB] flex flex-col justify-between">
+                      {isRealPdfMode ? (
+                        <div className="flex flex-col justify-between h-full px-3 sm:px-5 py-4 sm:py-5">
+                          <div className="pb-2 mb-3 border-b border-[#E6DFD1] text-[10px] font-semibold tracking-[0.14em] uppercase text-[#8B887F] truncate">
+                            {bookTitle}
+                          </div>
+                          <PdfPageCanvas
+                            pdfDoc={pdfDoc}
+                            pageNumber={leftPageNum}
+                            zoom={zoom}
+                            onPageText={handlePageText}
+                          />
+                          <div className="pt-3 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
+                            {leftPageNum}
+                          </div>
+                        </div>
+                      ) : (
+                        renderPageContent(fallbackPages[spreadIndex * 2], leftPageNum, false)
+                      )}
+                    </div>
+                    <div className="bg-[#F9F4E8] flex flex-col justify-between">
+                      {isRealPdfMode ? (
+                        spreadIndex * 2 + 2 <= totalPagesCount ? (
+                          <div className="flex flex-col justify-between h-full px-3 sm:px-5 py-4 sm:py-5 relative">
+                            <div className="pb-2 mb-3 border-b border-[#E6DFD1] text-[10px] font-semibold tracking-[0.14em] uppercase text-[#8B887F] truncate">
+                              {currentChapter.title}
+                            </div>
+                            <PdfPageCanvas
+                              pdfDoc={pdfDoc}
+                              pageNumber={rightPageNum}
+                              zoom={zoom}
+                              onPageText={handlePageText}
+                              className="bg-[#F9F4E8]"
+                            />
+                            <div className="pt-3 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
+                              {rightPageNum}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex-1 flex items-center justify-center p-10 text-xs text-[#8B887F] italic">
+                            End of document
+                          </div>
+                        )
+                      ) : (
+                        renderPageContent(fallbackPages[spreadIndex * 2 + 1], rightPageNum, true)
+                      )}
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
-          )}
+
+            {/* Floating Right Page-Turn Button (Solid Olive Green) */}
+            {viewMode !== 'list' && (
+              <button
+                type="button"
+                disabled={!canGoNext}
+                onClick={goNext}
+                aria-label="Next spread"
+                className="hidden sm:flex absolute right-0 xl:-right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#425135] hover:bg-[#344229] text-white shadow-md items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Bottom Floating Control Pill + Reading Progress Bar */}
+          <div className="max-w-[920px] w-full mx-auto pt-6 space-y-5">
+            {/* Control Pill */}
+            <div className="flex justify-center">
+              <div className="inline-flex flex-wrap items-center justify-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 rounded-2xl bg-[#FCFBF9] border border-[#E5E1D8] shadow-sm text-xs text-[#52524D]">
+                {/* Pagination */}
+                <form
+                  className="inline-flex items-center gap-1.5 pr-2 sm:pr-3 border-r border-[#E8E4DC]"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    jumpToPage(pageInput);
+                  }}
+                >
+                  <span className="text-[#8B887F]">Page</span>
+                  <input
+                    type="text"
+                    value={pageInput}
+                    onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, ''))}
+                    onBlur={() => jumpToPage(pageInput)}
+                    className="w-9 text-center py-1 rounded-md border border-[#E5E1D8] bg-white text-[#1E201D] font-semibold tabular-nums focus:outline-none focus:border-[#3A4A2D]"
+                  />
+                  <span className="text-[#8B887F] tabular-nums">/ {totalPagesCount}</span>
+                </form>
+
+                {/* Zoom Controls */}
+                <div className="inline-flex items-center gap-1.5 px-1 sm:px-2 border-r border-[#E8E4DC]">
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.max(80, z - 10))}
+                    aria-label="Zoom out"
+                    className="p-1 rounded hover:bg-[#F3EFE7] text-[#52524D] cursor-pointer"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="w-10 text-center font-semibold text-[#1E201D] tabular-nums">
+                    {zoom}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.min(130, z + 10))}
+                    aria-label="Zoom in"
+                    className="p-1 rounded hover:bg-[#F3EFE7] text-[#52524D] cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* View Mode Toggles */}
+                <div className="inline-flex items-center gap-1 pl-1">
+                  {[
+                    { id: 'single', label: 'Single page', icon: File },
+                    { id: 'spread', label: 'Two-page spread', icon: Columns2 },
+                    { id: 'list', label: 'Continuous view', icon: AlignJustify },
+                  ].map((mode) => {
+                    const Icon = mode.icon;
+                    const active = viewMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setViewMode(mode.id)}
+                        title={mode.label}
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#E4EAD9] text-[#3A4A2D]'
+                            : 'text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Reading Progress Bar */}
+            <div className="flex items-center gap-3 text-[11px] font-semibold text-[#8B887F]">
+              <span className="tracking-[0.14em] uppercase whitespace-nowrap">
+                Reading progress
+              </span>
+              <div className="flex-1 h-1.5 rounded-full bg-[#DFDBD2] overflow-hidden">
+                <div
+                  className="h-full bg-[#3A4A2D] rounded-full transition-all duration-300"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+              <span className="whitespace-nowrap tabular-nums text-[#6E6D67]">
+                {progressPct}% complete
+              </span>
+            </div>
+          </div>
+        </main>
+
+        {/* ── C. RIGHT SIDEBAR: READING ASSISTANT (~28% on desktop) ─────────── */}
+        <aside
+          className={`${
+            mobilePane === 'assistant' ? 'flex' : 'hidden'
+          } ${isCompact ? '' : 'lg:flex'} w-full lg:w-[330px] xl:w-[360px] flex-shrink-0 flex-col min-w-0 overflow-hidden bg-[#FCFBF9] border-t lg:border-t-0 lg:border-l border-[#E8E4DC] h-[calc(100vh-68px)] lg:sticky lg:top-[68px]`}
+        >
+          {/* Assistant Header */}
+          <div className="px-5 pt-5 pb-4 border-b border-[#EFECE6]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#E4EAD9] text-[#3A4A2D] flex items-center justify-center flex-shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2
+                    className="text-base font-bold text-[#1E201D] leading-tight"
+                    style={{ fontFamily: FONT_FAMILIES.serif }}
+                  >
+                    Reading assistant
+                  </h2>
+                  <p className="text-[11px] text-[#8B887F]">Your companion for this book</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  title="New conversation"
+                  onClick={() => setMessages([])}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D] cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  title="Reset sample conversation"
+                  onClick={() =>
+                    setMessages([
+                      {
+                        id: `reset-${Date.now()}`,
+                        role: 'assistant',
+                        page: activePageNum,
+                        body: [
+                          `Ready to help with ${bookTitle} on pages ${leftPageNum}–${rightPageNum}. Choose a quick action or ask anything below.`,
+                        ],
+                      },
+                    ])
+                  }
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D] cursor-pointer"
+                >
+                  <Clock className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Book/Spread Context Pill */}
+            <div className="mt-3.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F6F4EF] border border-[#E5E1D8] text-[11px] font-medium text-[#52524D] max-w-full">
+              <BookOpen className="w-3.5 h-3.5 text-[#6E6D67] flex-shrink-0" />
+              <span className="truncate">
+                {bookTitle} · Pages {viewMode === 'single' ? activePageNum : `${leftPageNum}–${rightPageNum}`}
+              </span>
+            </div>
+          </div>
+
+          {/* Scrollable Quick Actions + Conversation */}
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+            {/* Quick Actions 2x2 Grid */}
+            <div>
+              <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B887F] mb-2.5">
+                Quick actions
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  {
+                    title: 'Summarize',
+                    subtitle: 'Key ideas',
+                    prompt: 'Summarize the key ideas on this spread.',
+                  },
+                  {
+                    title: 'Explain passage',
+                    subtitle: 'Plain language',
+                    prompt: 'Explain the highlighted passage in plain language.',
+                    useQuote: true,
+                  },
+                  {
+                    title: 'Ask a question',
+                    subtitle: 'Explore a theme',
+                    prompt: 'What central theme is the author exploring here?',
+                  },
+                  {
+                    title: 'Define a word',
+                    subtitle: 'In context',
+                    prompt: 'Define the key phrasing in this context.',
+                    useQuote: true,
+                  },
+                ].map((action) => (
+                  <button
+                    key={action.title}
+                    type="button"
+                    onClick={() =>
+                      sendAssistantMessage(action.prompt, action.useQuote ? highlightedText : '')
+                    }
+                    className="text-left p-3 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE4] border border-[#E5E1D8] transition-colors cursor-pointer"
+                  >
+                    <p className="text-xs font-semibold text-[#1E201D]">{action.title}</p>
+                    <p className="text-[10.5px] text-[#8B887F] mt-0.5">{action.subtitle}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Conversation */}
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B887F]">
+                <span>Conversation</span>
+                <span>This spread</span>
+              </div>
+
+              {messages.length === 0 ? (
+                <div className="p-4 rounded-xl bg-[#F6F4EF] border border-[#E5E1D8] text-xs text-[#6E6D67]">
+                  Select text on the page or tap a quick action above to start a conversation.
+                </div>
+              ) : (
+                messages.map((msg) => {
+                  if (msg.role === 'user-quote') {
+                    return (
+                      <div
+                        key={msg.id}
+                        className="rounded-2xl bg-[#F3EFE7] border border-[#E5E1D8] p-3.5 space-y-2"
+                      >
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] uppercase text-[#8B887F]">
+                          <Quote className="w-3 h-3" />
+                          <span>Selected passage · P. {msg.page}</span>
+                        </div>
+                        <p
+                          className="text-xs italic text-[#52524D] leading-relaxed"
+                          style={{ fontFamily: FONT_FAMILIES.serif }}
+                        >
+                          &ldquo;{msg.excerpt}&rdquo;
+                        </p>
+                        <p className="text-xs font-semibold text-[#1E201D]">{msg.prompt}</p>
+                      </div>
+                    );
+                  }
+                  if (msg.role === 'user') {
+                    return (
+                      <div
+                        key={msg.id}
+                        className="rounded-2xl bg-[#F3EFE7] border border-[#E5E1D8] p-3 text-xs font-semibold text-[#1E201D]"
+                      >
+                        {msg.text}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={msg.id} className="space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-md bg-[#E4EAD9] text-[#3A4A2D] flex items-center justify-center">
+                          <Sparkles className="w-3 h-3" />
+                        </span>
+                        <span className="text-xs font-semibold text-[#1E201D]">NeuroReader AI</span>
+                      </div>
+                      <div className="space-y-2 text-[12.5px] leading-relaxed text-[#3E3F3B]">
+                        {msg.body.map((line, i) => (
+                          <p key={i}>{line}</p>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => jumpToPage(msg.page)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E6ECE0] hover:bg-[#D8E2C8] text-[#3A4A2D] text-[11px] font-semibold transition-colors cursor-pointer"
+                      >
+                        <FileText className="w-3 h-3" />
+                        <span>Page {msg.page}</span>
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={chatEndRef} />
+            </div>
+          </div>
+
+          {/* Bottom Composer */}
+          <div className="p-4 border-t border-[#E8E4DC] bg-[#FCFBF9] space-y-2">
+            <form
+              className="flex items-center gap-2 p-1.5 pl-3.5 rounded-2xl bg-white border border-[#E5E1D8] focus-within:border-[#3A4A2D] transition-colors"
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendAssistantMessage(chatInput);
+              }}
+            >
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Ask anything about this book..."
+                className="flex-1 text-xs text-[#1E201D] placeholder-[#9B978E] bg-transparent focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!chatInput.trim()}
+                aria-label="Send message"
+                className="w-8 h-8 rounded-xl bg-[#425135] hover:bg-[#344229] disabled:opacity-40 text-white flex items-center justify-center transition-colors cursor-pointer flex-shrink-0"
+              >
+                <ArrowUp className="w-4 h-4" />
+              </button>
+            </form>
+            <p className="text-[10px] text-center text-[#8B887F]">
+              AI can make mistakes. Check important details in the book.
+            </p>
+          </div>
         </aside>
       </div>
 
-      {/* 3. Mobile Bottom Tab Bar (Settings | Reader | Assistant) */}
-      <nav
-        className={`${
-          isCompactPreview ? 'flex sticky bottom-0' : 'flex lg:hidden fixed bottom-0 left-0 right-0'
-        } z-40 border-t px-3 py-2 items-center justify-around shadow-[0_-10px_25px_rgba(0,0,0,0.4)] w-full`}
-        style={{
-          backgroundColor: theme.panel,
-          borderColor: theme.border,
-        }}
-      >
-        {[
-          { id: 'settings', label: 'Settings' },
-          { id: 'reader', label: 'Reader' },
-          { id: 'assistant', label: 'Assistant' },
-        ].map((tab) => {
-          const isActive = mobileTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setMobileTab(tab.id)}
-              className="flex-1 max-w-[120px] py-2.5 px-3 rounded-2xl text-xs font-bold transition-all text-center"
-              style={
-                isActive
-                  ? { backgroundColor: theme.accentBg, color: theme.accentText }
-                  : { color: theme.muted }
-              }
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </nav>
+      {/* ── D. CONTENTS & PAGES MODAL OVERLAY ────────────────────────────── */}
+      {isContentsOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setIsContentsOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-[#FCFBF9] border border-[#E5E1D8] shadow-2xl p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2
+                  className="text-xl font-bold text-[#1E201D]"
+                  style={{ fontFamily: FONT_FAMILIES.serif }}
+                >
+                  Contents &amp; pages
+                </h2>
+                <p className="text-xs text-[#8B887F] mt-0.5">
+                  {bookTitle} · {bookAuthor}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsContentsOpen(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6D67] hover:bg-[#F3EFE7] cursor-pointer"
+                aria-label="Close contents"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#F6F4EF] border border-[#E5E1D8]">
+              <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B887F]">
+                Chapter {String(currentChapter.number).padStart(2, '0')} /{' '}
+                {String(totalSpreads).padStart(2, '0')}
+              </p>
+              <p
+                className="text-base font-semibold text-[#1E201D] mt-1"
+                style={{ fontFamily: FONT_FAMILIES.serif }}
+              >
+                {currentChapter.title}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B887F] mb-2.5">
+                Jump to a spread
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {chaptersList.map((ch, idx) => {
+                  const active = idx === spreadIndex;
+                  return (
+                    <button
+                      key={ch.number}
+                      type="button"
+                      onClick={() => {
+                        setSpreadIndex(idx);
+                        setSinglePageIndex(ch.left - 1);
+                        setIsContentsOpen(false);
+                      }}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#E4EAD9] border-[#C5D3B3] text-[#3A4A2D]'
+                          : 'bg-white border-[#E5E1D8] text-[#52524D] hover:bg-[#F6F4EF]'
+                      }`}
+                    >
+                      {ch.left}–{ch.right}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setIsContentsOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#425135] hover:bg-[#344229] text-white transition-colors ml-auto cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
