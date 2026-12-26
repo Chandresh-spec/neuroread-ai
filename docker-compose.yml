@@ -40,13 +40,17 @@ services:
       - POSTGRES_SERVER=auth_postgres
       - POSTGRES_PORT=5432
       - POSTGRES_DB=neuroread_auth
-      - POSTGRES_USER=neuroread
-      - POSTGRES_PASSWORD=neuroread_secure_password
+      - POSTGRES_USER=${POSTGRES_USER:-neuroread}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-neuroread_secure_password}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DEBUG=${AUTH_DEBUG:-false}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - FRONTEND_ORIGIN=${FRONTEND_ORIGIN:-http://localhost}
       - RSA_PRIVATE_KEY_PATH=/app/secrets/private_key.pem
       - RSA_PUBLIC_KEY_PATH=/app/secrets/public_key.pem
-      - KEY_ID=neuroread-key-2c921cae
+      - KEY_ID=${KEY_ID:-neuroread-key-2c921cae}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-http://localhost/api/auth/v1/google/callback}
@@ -77,10 +81,11 @@ services:
     environment:
       - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-change-me-in-production-storage-secret}
       - DJANGO_DEBUG=${DJANGO_DEBUG:-false}
-      - DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,storage_service
+      - DJANGO_ALLOWED_HOSTS=${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,storage_service}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:5173}
       - STORAGE_DB_NAME=${STORAGE_DB_NAME:-neuroread_storage}
-      - STORAGE_DB_USER=neuroread
-      - STORAGE_DB_PASSWORD=neuroread_secure_password
+      - STORAGE_DB_USER=${POSTGRES_USER:-neuroread}
+      - STORAGE_DB_PASSWORD=${POSTGRES_PASSWORD:-neuroread_secure_password}
       - STORAGE_DB_HOST=auth_postgres
       - STORAGE_DB_PORT=5432
       - REDIS_URL=redis://redis:6379/1
@@ -123,6 +128,7 @@ services:
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:5173}
       - AUTH_JWKS_URL=http://auth_service:8000/.well-known/jwks.json
     depends_on:
       auth_service:
@@ -201,8 +207,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: neuroread_auth
-      POSTGRES_USER: neuroread
-      POSTGRES_PASSWORD: neuroread_secure_password
+      POSTGRES_USER: ${POSTGRES_USER:-neuroread}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neuroread_secure_password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
