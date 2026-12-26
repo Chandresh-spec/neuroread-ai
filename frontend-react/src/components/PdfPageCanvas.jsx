@@ -11,6 +11,7 @@ export default function PdfPageCanvas({
   pageNumber,
   zoom = 100,
   lazy = false,
+  darkMode = false,
   className = '',
   onPageText,
 }) {
@@ -170,25 +171,35 @@ export default function PdfPageCanvas({
     <div
       ref={wrapperRef}
       data-pdf-page={pageNumber}
-      className={`relative w-full min-h-[380px] flex items-start justify-center bg-[#FAF5EA] overflow-x-auto ${className}`}
+      className={`relative w-full min-h-[180px] sm:min-h-[380px] overflow-x-auto ${
+        darkMode ? 'bg-[#181920]' : 'bg-white'
+      } ${className}`}
     >
       {rendering && (
         <div
           aria-hidden="true"
-          className="absolute inset-4 rounded-lg animate-pulse bg-gradient-to-br from-[#EDE7DA] via-[#F7F2E8] to-[#E5DFD0]"
+          className={`absolute inset-3 sm:inset-4 rounded-lg animate-pulse bg-gradient-to-br ${
+            darkMode
+              ? 'from-[#22242E] via-[#1C1E26] to-[#282A36]'
+              : 'from-[#F3F4F6] via-[#FAFAFC] to-[#ECECF2]'
+          }`}
         />
       )}
       {renderError ? (
-        <div className="p-8 text-center text-xs text-[#6E6D67]">{renderError}</div>
+        <div className={`p-6 sm:p-8 text-center text-xs ${darkMode ? 'text-[#9A9AA6]' : 'text-[#64606E]'}`}>
+          {renderError}
+        </div>
       ) : (
-        <div className="relative mx-auto">
-          <canvas
-            ref={canvasRef}
-            className={`block max-w-full h-auto transition-opacity duration-200 ${
-              rendering ? 'opacity-0' : 'opacity-100'
-            }`}
-          />
-          <div ref={textLayerRef} className="pdf-text-layer" />
+        <div className="w-max min-w-full flex justify-center">
+          <div className="relative">
+            <canvas
+              ref={canvasRef}
+              className={`block transition-opacity duration-200 ${
+                darkMode ? 'invert-[0.9] hue-rotate-180' : ''
+              } ${rendering ? 'opacity-0' : 'opacity-100'}`}
+            />
+            <div ref={textLayerRef} className="pdf-text-layer" />
+          </div>
         </div>
       )}
     </div>

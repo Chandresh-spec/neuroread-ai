@@ -421,6 +421,8 @@ export default function App() {
           defaultTheme={readerTheme}
           defaultFont={fontMode === 'inter' ? 'lexend' : fontMode}
           defaultSpeed={audioDefaults.playbackSpeed}
+          focusMode={focusMode}
+          onChangeAccessibility={handleChangeAccessibility}
         />
       ) : (
         /* App Frame */
@@ -512,6 +514,10 @@ export default function App() {
                   onSaveProfile={(updated) => setProfile((prev) => ({ ...prev, ...updated }))}
                   onUploadAvatar={handleUploadAvatar}
                   onRemoveAvatar={handleRemoveAvatar}
+                  accessibilityState={accessibilityState}
+                  onChangeAccessibility={handleChangeAccessibility}
+                  audioDefaults={audioDefaults}
+                  onSaveAudioDefaults={setAudioDefaults}
                   onBack={() => handleBackFromAccountPage(false)}
                 />
               ) : activeNav === 'notifications' ? (
