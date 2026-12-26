@@ -1,0 +1,1692 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NeuroReader Admin Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
+    rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #F5F5F5;
+      --surface: #FFFFFF;
+      --ink: #0A0A0A;
+      --muted: #5C5C5C;
+      --hairline: #DEDEDE;
+      --placeholder: #EBEBEB;
+      --btn-ink-text: #FFFFFF;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0A0A0A;
+        --surface: #141414;
+        --ink: #F2F2F2;
+        --muted: #A0A0A0;
+        --hairline: #2A2A2A;
+        --placeholder: #1F1F1F;
+        --btn-ink-text: #0A0A0A;
+      }
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    a,
+    button,
+    input,
+    select,
+    textarea {
+      outline-offset: 2px;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--ink);
+    }
+
+    /* Top bar */
+    .topbar {
+      background-color: var(--surface);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 15px;
+    }
+
+    .brand-name {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .brand-sub {
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    .user-area {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+    }
+
+    .user-email {
+      color: var(--muted);
+    }
+
+    .text-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 13px;
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
+    .text-link:hover {
+      opacity: 0.7;
+    }
+
+    .text-link-muted {
+      color: var(--muted);
+    }
+
+    /* Main layout */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+    }
+
+    .page-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 34px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+
+    .page-subtitle {
+      margin: 6px 0 0;
+      font-size: 15px;
+      color: var(--muted);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn-primary {
+      background-color: var(--ink);
+      color: var(--btn-ink-text);
+      border-color: var(--ink);
+    }
+
+    .btn-primary:hover {
+      opacity: 0.88;
+    }
+
+    .btn-secondary {
+      background-color: var(--surface);
+      color: var(--ink);
+      border-color: var(--hairline);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--ink);
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      border-bottom: 1px solid var(--hairline);
+      margin-bottom: 24px;
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 10px 0;
+      margin-bottom: -1px;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .tab-btn:hover {
+      color: var(--ink);
+    }
+
+    .tab-btn.is-active {
+      color: var(--ink);
+      font-weight: 600;
+      border-bottom-color: var(--ink);
+    }
+
+    .tab-count {
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Panels */
+    .panel {
+      background-color: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+    }
+
+    .section-gap {
+      margin-bottom: 20px;
+    }
+
+    /* Stats bar */
+    .stats-panel {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      overflow: hidden;
+    }
+
+    .stat-cell {
+      padding: 18px 20px;
+      border-right: 1px solid var(--hairline);
+    }
+
+    .stat-cell:last-child {
+      border-right: none;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0 0 6px;
+    }
+
+    .stat-value {
+      font-size: 30px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      margin: 0;
+    }
+
+    /* Filter row */
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .input,
+    .select,
+    .textarea {
+      background-color: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 9px 12px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .input:hover,
+    .select:hover,
+    .textarea:hover {
+      border-color: var(--muted);
+    }
+
+    .input:focus,
+    .select:focus,
+    .textarea:focus {
+      border-color: var(--ink);
+    }
+
+    .input::placeholder,
+    .textarea::placeholder {
+      color: var(--muted);
+    }
+
+    .search-input {
+      flex: 1 1 280px;
+      min-width: 220px;
+    }
+
+    .select {
+      cursor: pointer;
+    }
+
+    /* Books Table */
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 720px;
+    }
+
+    th {
+      text-align: left;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--hairline);
+      white-space: nowrap;
+    }
+
+    th.col-actions {
+      text-align: right;
+    }
+
+    td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--hairline);
+      vertical-align: middle;
+      font-size: 14px;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .book-cell {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .cover-sm {
+      width: 40px;
+      height: 54px;
+      flex-shrink: 0;
+      background-color: var(--placeholder);
+      border: 1px solid var(--hairline);
+      border-radius: 4px;
+    }
+
+    .cover-md {
+      width: 56px;
+      height: 76px;
+      flex-shrink: 0;
+      background-color: var(--placeholder);
+      border: 1px solid var(--hairline);
+      border-radius: 4px;
+    }
+
+    .book-title {
+      font-weight: 600;
+      color: var(--ink);
+      margin: 0;
+    }
+
+    .book-author {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 2px 0 0;
+    }
+
+    .status-published {
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .status-pending {
+      font-style: italic;
+      color: var(--ink);
+    }
+
+    .status-hidden,
+    .status-draft {
+      color: var(--muted);
+    }
+
+    .status-rejected {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 14px;
+      white-space: nowrap;
+    }
+
+    .empty-state {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* Recent activity */
+    .activity-panel {
+      margin-top: 24px;
+    }
+
+    .panel-heading {
+      margin: 0;
+      padding: 16px 20px;
+      font-size: 16px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .activity-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 13px 20px;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 14px;
+      flex-wrap: wrap;
+    }
+
+    .activity-row:last-child {
+      border-bottom: none;
+    }
+
+    .activity-book {
+      font-weight: 600;
+    }
+
+    .activity-time {
+      font-size: 13px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Topics and tags view */
+    .quick-topics {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+
+    .quick-topics-label {
+      color: var(--muted);
+    }
+
+    .topic-row {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 24px;
+      padding: 20px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .topic-row:last-child {
+      border-bottom: none;
+    }
+
+    .topic-book-info {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .topic-book-meta {
+      min-width: 0;
+    }
+
+    .topic-book-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 2px 0 6px;
+    }
+
+    .topic-book-status {
+      font-size: 13px;
+      margin: 0;
+    }
+
+    .topic-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .badge-toggle-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .toggle-btn {
+      background-color: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .toggle-btn:hover {
+      border-color: var(--ink);
+    }
+
+    .toggle-btn.is-selected {
+      background-color: var(--ink);
+      color: var(--btn-ink-text);
+      border-color: var(--ink);
+    }
+
+    .topic-subgrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .tag-input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tag-input-row .input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .tags-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--hairline);
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 13px;
+      background-color: var(--surface);
+    }
+
+    .tag-remove {
+      background: none;
+      border: none;
+      padding: 0 2px;
+      font-size: 14px;
+      line-height: 1;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .tag-remove:hover {
+      color: var(--ink);
+    }
+
+    /* Inline Form / Preview Panel */
+    .drawer-panel {
+      margin-bottom: 20px;
+      padding: 20px;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .drawer-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .form-grid .input,
+    .form-grid .select {
+      width: 100%;
+    }
+
+    .form-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .form-error {
+      font-size: 13px;
+      color: var(--ink);
+      margin-top: 10px;
+      text-decoration: underline;
+    }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .preview-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(140px, 1fr));
+      gap: 10px 20px;
+      font-size: 14px;
+    }
+
+    .signed-out-banner {
+      padding: 28px;
+      text-align: center;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 900px) {
+      .stats-panel {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .stat-cell {
+        border-bottom: 1px solid var(--hairline);
+      }
+
+      .stat-cell:nth-child(2n) {
+        border-right: none;
+      }
+
+      .stat-cell:last-child {
+        grid-column: 1 / -1;
+        border-right: none;
+        border-bottom: none;
+      }
+
+      .topic-row {
+        grid-template-columns: 1fr;
+      }
+
+      .topic-subgrid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .container {
+        padding: 24px 16px 48px;
+      }
+
+      .topbar-inner {
+        padding: 12px 16px;
+      }
+
+      .page-title {
+        font-size: 28px;
+      }
+
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .preview-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .preview-meta {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-name">NeuroReader</span>
+        <span class="brand-sub">Admin Console</span>
+      </div>
+      <div class="user-area" id="user-area">
+        <span class="user-email" id="user-email">gravityshreya@gmail.com</span>
+        <button type="button" class="text-link" id="signout-btn">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main-app">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title" id="page-title">Book management</h1>
+        <p class="page-subtitle" id="page-subtitle">Upload, review, approve and publish books to the NeuroReader
+          Bookstore.</p>
+      </div>
+      <button type="button" class="btn btn-primary" id="add-book-btn">Add new book</button>
+    </div>
+
+    <nav class="tabs" aria-label="Console sections">
+      <button type="button" class="tab-btn is-active" id="tab-books" data-tab="books">
+        <span>All books</span>
+      </button>
+      <button type="button" class="tab-btn" id="tab-topics" data-tab="topics">
+        <span>Topics and tags</span>
+      </button>
+    </nav>
+
+    <!-- Inline Add / Edit / Preview Panel -->
+    <section class="panel drawer-panel hidden" id="inline-drawer" aria-live="polite"></section>
+
+    <!-- ALL BOOKS VIEW -->
+    <section id="view-books">
+      <div class="panel stats-panel section-gap" id="stats-panel"></div>
+
+      <div class="filter-row">
+        <input type="text" class="input search-input" id="books-search"
+          placeholder="Search by title, author, category, tag or anything else" aria-label="Search books" />
+        <select class="select" id="books-status-filter" aria-label="Filter by status">
+          <option value="all">All statuses</option>
+          <option value="Published">Published</option>
+          <option value="Pending">Pending</option>
+          <option value="Draft">Draft</option>
+          <option value="Rejected">Rejected</option>
+          <option value="Hidden">Hidden</option>
+        </select>
+        <select class="select" id="books-category-filter" aria-label="Filter by category">
+          <option value="all">All categories</option>
+          <option value="Self-help">Self-help</option>
+        </select>
+        <select class="select" id="books-sort" aria-label="Sort books">
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+        </select>
+      </div>
+
+      <div class="panel">
+        <div class="table-scroll" id="books-table-wrap"></div>
+      </div>
+
+      <div class="panel activity-panel" id="activity-panel"></div>
+    </section>
+
+    <!-- TOPICS AND TAGS VIEW -->
+    <section id="view-topics" class="hidden">
+      <div class="filter-row">
+        <input type="text" class="input search-input" id="topics-search"
+          placeholder="Search by title, author, category, tag or anything else"
+          aria-label="Search books in topics and tags" />
+        <select class="select" id="topics-badge-filter" aria-label="Filter by display badge">
+          <option value="all">All badges</option>
+        </select>
+      </div>
+
+      <div class="quick-topics" id="quick-topics"></div>
+
+      <div class="panel" id="topics-list"></div>
+    </section>
+  </main>
+
+  <main class="container hidden" id="signed-out-view">
+    <div class="panel signed-out-banner">
+      <h1 class="page-title">Signed out</h1>
+      <p class="page-subtitle">You have signed out of the NeuroReader Admin Console.</p>
+      <div style="margin-top: 20px;">
+        <button type="button" class="btn btn-primary" id="signin-again-btn">Sign in again</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var CATEGORIES = ['Self-help'];
+
+      var DISPLAY_BADGES = [
+        'None',
+        'Trending',
+        'Most popular',
+        'Editor’s pick',
+        'Fiction favourite',
+        'Reader choice',
+        'Mindful pick',
+        'Wellbeing'
+      ];
+
+      var HOMEPAGE_SECTIONS = [
+        'None',
+        'Trending',
+        'Featured',
+        'New arrivals'
+      ];
+
+      var BOOK_STATUSES = ['Published', 'Pending', 'Draft', 'Rejected', 'Hidden'];
+
+      var state = {
+        activeTab: 'books',
+        books: [
+          {
+            id: 1,
+            title: 'newbook',
+            author: 'shreya',
+            category: 'Self-help',
+            price: 'Free',
+            status: 'Published',
+            uploaded: '12/26/2026',
+            badge: 'None',
+            section: 'Trending',
+            tags: []
+          }
+        ],
+        nextId: 2,
+        activities: [
+          { bookTitle: 'newbook', event: 'Book published', timestamp: '12/26/2026, 3:09 AM' },
+          { bookTitle: 'newbook', event: 'Book updated', timestamp: '12/26/2026, 3:08 AM' },
+          { bookTitle: 'newbook', event: 'Book updated', timestamp: '12/26/2026, 3:08 AM' },
+          { bookTitle: 'newbook', event: 'Book updated', timestamp: '12/26/2026, 3:08 AM' }
+        ],
+        booksFilter: {
+          search: '',
+          status: 'all',
+          category: 'all',
+          sort: 'newest'
+        },
+        topicsFilter: {
+          search: '',
+          badge: 'all'
+        },
+        confirmDeleteId: null,
+        drawer: null
+      };
+
+      // DOM refs
+      var mainApp = document.getElementById('main-app');
+      var signedOutView = document.getElementById('signed-out-view');
+      var userArea = document.getElementById('user-area');
+      var signoutBtn = document.getElementById('signout-btn');
+      var signinAgainBtn = document.getElementById('signin-again-btn');
+
+      var pageTitle = document.getElementById('page-title');
+      var pageSubtitle = document.getElementById('page-subtitle');
+      var addBookBtn = document.getElementById('add-book-btn');
+      var tabBooks = document.getElementById('tab-books');
+      var tabTopics = document.getElementById('tab-topics');
+
+      var inlineDrawer = document.getElementById('inline-drawer');
+      var viewBooks = document.getElementById('view-books');
+      var viewTopics = document.getElementById('view-topics');
+
+      var statsPanel = document.getElementById('stats-panel');
+      var booksSearch = document.getElementById('books-search');
+      var booksStatusFilter = document.getElementById('books-status-filter');
+      var booksCategoryFilter = document.getElementById('books-category-filter');
+      var booksSort = document.getElementById('books-sort');
+      var booksTableWrap = document.getElementById('books-table-wrap');
+      var activityPanel = document.getElementById('activity-panel');
+
+      var topicsSearch = document.getElementById('topics-search');
+      var topicsBadgeFilter = document.getElementById('topics-badge-filter');
+      var quickTopics = document.getElementById('quick-topics');
+      var topicsList = document.getElementById('topics-list');
+
+      // Populate badge filter options
+      DISPLAY_BADGES.forEach(function (badge) {
+        var opt = document.createElement('option');
+        opt.value = badge;
+        opt.textContent = badge;
+        topicsBadgeFilter.appendChild(opt);
+      });
+
+      function el(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function clearNode(node) {
+        while (node.firstChild) {
+          node.removeChild(node.firstChild);
+        }
+      }
+
+      function formatNowTimestamp() {
+        var now = new Date();
+        var date = now.toLocaleDateString('en-US');
+        var time = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+        return date + ', ' + time;
+      }
+
+      function formatTodayDate() {
+        return new Date().toLocaleDateString('en-US');
+      }
+
+      function logActivity(bookTitle, eventName) {
+        state.activities.unshift({
+          bookTitle: bookTitle,
+          event: eventName,
+          timestamp: formatNowTimestamp()
+        });
+      }
+
+      function normalizeText(value) {
+        return String(value || '')
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\s]/gu, ' ');
+      }
+
+      function compactText(value) {
+        return String(value || '')
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]/gu, '');
+      }
+
+      function matchesSearchQuery(book, rawQuery) {
+        var trimmed = String(rawQuery || '').trim();
+        if (!trimmed) return true;
+
+        var fields = [
+          book.title,
+          book.author,
+          book.category,
+          book.status,
+          book.price,
+          book.uploaded,
+          book.badge,
+          book.section
+        ].concat(book.tags || []);
+
+        var spaceNormalized = fields.map(normalizeText).join(' ');
+        var punctuationRemoved = fields.map(compactText).join(' ');
+        var haystack = spaceNormalized + ' ' + punctuationRemoved;
+
+        var words = normalizeText(trimmed).split(/\s+/).filter(Boolean);
+        if (words.length === 0) return true;
+
+        return words.every(function (word) {
+          return haystack.indexOf(word) !== -1;
+        });
+      }
+
+      function statusClass(status) {
+        switch (status) {
+          case 'Published': return 'status-published';
+          case 'Pending': return 'status-pending';
+          case 'Hidden': return 'status-hidden';
+          case 'Draft': return 'status-draft';
+          case 'Rejected': return 'status-rejected';
+          default: return '';
+        }
+      }
+
+      function parseDateValue(dateStr) {
+        var parsed = Date.parse(dateStr);
+        return isNaN(parsed) ? 0 : parsed;
+      }
+
+      function getFilteredBooks() {
+        var f = state.booksFilter;
+        var list = state.books.filter(function (book) {
+          if (f.status !== 'all' && book.status !== f.status) return false;
+          if (f.category !== 'all' && book.category !== f.category) return false;
+          if (!matchesSearchQuery(book, f.search)) return false;
+          return true;
+        });
+
+        list.sort(function (a, b) {
+          var diff = parseDateValue(b.uploaded) - parseDateValue(a.uploaded);
+          if (diff === 0) diff = b.id - a.id;
+          return f.sort === 'oldest' ? -diff : diff;
+        });
+
+        return list;
+      }
+
+      function getFilteredTopicBooks() {
+        var f = state.topicsFilter;
+        return state.books.filter(function (book) {
+          if (f.badge !== 'all' && book.badge !== f.badge) return false;
+          if (!matchesSearchQuery(book, f.search)) return false;
+          return true;
+        });
+      }
+
+      function renderHeaderAndTabs() {
+        var isBooks = state.activeTab === 'books';
+        pageTitle.textContent = isBooks ? 'Book management' : 'Topics and tags';
+        pageSubtitle.textContent = isBooks
+          ? 'Upload, review, approve and publish books to the NeuroReader Bookstore.'
+          : 'Assign homepage badges, sections and topic tags to books.';
+
+        tabBooks.classList.toggle('is-active', isBooks);
+        tabTopics.classList.toggle('is-active', !isBooks);
+
+        viewBooks.classList.toggle('hidden', !isBooks);
+        viewTopics.classList.toggle('hidden', isBooks);
+      }
+
+      function renderStats() {
+        clearNode(statsPanel);
+        var books = state.books;
+        var counts = {
+          total: books.length,
+          published: books.filter(function (b) { return b.status === 'Published'; }).length,
+          pending: books.filter(function (b) { return b.status === 'Pending'; }).length,
+          draft: books.filter(function (b) { return b.status === 'Draft'; }).length,
+          rejected: books.filter(function (b) { return b.status === 'Rejected'; }).length
+        };
+
+        var items = [
+          { label: 'Total books', value: counts.total },
+          { label: 'Published', value: counts.published },
+          { label: 'Pending review', value: counts.pending },
+          { label: 'Drafts', value: counts.draft },
+          { label: 'Rejected', value: counts.rejected }
+        ];
+
+        items.forEach(function (item) {
+          var cell = el('div', 'stat-cell');
+          cell.appendChild(el('p', 'stat-label', item.label));
+          cell.appendChild(el('p', 'stat-value', item.value));
+          statsPanel.appendChild(cell);
+        });
+      }
+
+      function renderBooksTable() {
+        clearNode(booksTableWrap);
+        var list = getFilteredBooks();
+
+        if (list.length === 0) {
+          booksTableWrap.appendChild(el('div', 'empty-state', 'No books match your search.'));
+          return;
+        }
+
+        var table = el('table');
+        var thead = el('thead');
+        var headRow = el('tr');
+        ['Book', 'Category', 'Price', 'Status', 'Uploaded', 'Actions'].forEach(function (col, idx) {
+          var th = el('th', idx === 5 ? 'col-actions' : '', col);
+          headRow.appendChild(th);
+        });
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+
+        var tbody = el('tbody');
+        list.forEach(function (book) {
+          var tr = el('tr');
+
+          // Book cell
+          var tdBook = el('td');
+          var bookCell = el('div', 'book-cell');
+          bookCell.appendChild(el('div', 'cover-sm'));
+          var meta = el('div');
+          meta.appendChild(el('p', 'book-title', book.title));
+          meta.appendChild(el('p', 'book-author', book.author));
+          bookCell.appendChild(meta);
+          tdBook.appendChild(bookCell);
+          tr.appendChild(tdBook);
+
+          // Category, Price, Status, Uploaded
+          tr.appendChild(el('td', '', book.category));
+          tr.appendChild(el('td', '', book.price));
+
+          var tdStatus = el('td');
+          tdStatus.appendChild(el('span', statusClass(book.status), book.status));
+          tr.appendChild(tdStatus);
+
+          tr.appendChild(el('td', '', book.uploaded));
+
+          // Actions
+          var tdActions = el('td');
+          var actionsWrap = el('div', 'row-actions');
+
+          var previewBtn = el('button', 'text-link', 'Preview');
+          previewBtn.type = 'button';
+          previewBtn.addEventListener('click', function () {
+            state.confirmDeleteId = null;
+            state.drawer = { mode: 'preview', bookId: book.id };
+            renderDrawer();
+          });
+
+          var editBtn = el('button', 'text-link', 'Edit');
+          editBtn.type = 'button';
+          editBtn.addEventListener('click', function () {
+            state.confirmDeleteId = null;
+            state.drawer = { mode: 'edit', bookId: book.id };
+            renderDrawer();
+          });
+
+          var isHidden = book.status === 'Hidden';
+          var hideBtn = el('button', 'text-link', isHidden ? 'Unhide' : 'Hide');
+          hideBtn.type = 'button';
+          hideBtn.addEventListener('click', function () {
+            state.confirmDeleteId = null;
+            book.status = isHidden ? 'Published' : 'Hidden';
+            logActivity(book.title, isHidden ? 'Book published' : 'Book hidden');
+            renderAllBooksView();
+            renderTopicsView();
+          });
+
+          var isConfirming = state.confirmDeleteId === book.id;
+          var deleteBtn = el('button', 'text-link', isConfirming ? 'Confirm delete' : 'Delete');
+          deleteBtn.type = 'button';
+          deleteBtn.addEventListener('click', function () {
+            if (state.confirmDeleteId !== book.id) {
+              state.confirmDeleteId = book.id;
+              renderBooksTable();
+              return;
+            }
+            state.confirmDeleteId = null;
+            state.books = state.books.filter(function (b) { return b.id !== book.id; });
+            if (state.drawer && state.drawer.bookId === book.id) {
+              state.drawer = null;
+              renderDrawer();
+            }
+            logActivity(book.title, 'Book deleted');
+            renderHeaderAndTabs();
+            renderAllBooksView();
+            renderTopicsView();
+          });
+
+          actionsWrap.appendChild(previewBtn);
+          actionsWrap.appendChild(editBtn);
+          actionsWrap.appendChild(hideBtn);
+          actionsWrap.appendChild(deleteBtn);
+          tdActions.appendChild(actionsWrap);
+          tr.appendChild(tdActions);
+
+          tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+        booksTableWrap.appendChild(table);
+      }
+
+      function renderActivity() {
+        clearNode(activityPanel);
+        activityPanel.appendChild(el('h2', 'panel-heading', 'Recent activity'));
+
+        if (state.activities.length === 0) {
+          activityPanel.appendChild(el('div', 'empty-state', 'No recent activity.'));
+          return;
+        }
+
+        state.activities.forEach(function (act) {
+          var row = el('div', 'activity-row');
+          var left = el('div');
+          left.appendChild(el('span', 'activity-book', act.bookTitle));
+          left.appendChild(document.createTextNode(' ' + act.event));
+          row.appendChild(left);
+          row.appendChild(el('span', 'activity-time', act.timestamp));
+          activityPanel.appendChild(row);
+        });
+      }
+
+      function renderQuickTopics() {
+        clearNode(quickTopics);
+        quickTopics.appendChild(el('span', 'quick-topics-label', 'Quick topics:'));
+
+        CATEGORIES.forEach(function (cat) {
+          var link = el('button', 'text-link', cat);
+          link.type = 'button';
+          link.addEventListener('click', function () {
+            state.topicsFilter.search = cat;
+            topicsSearch.value = cat;
+            renderTopicsList();
+            renderQuickTopics();
+          });
+          quickTopics.appendChild(link);
+        });
+
+        if (state.topicsFilter.search.trim()) {
+          var clearLink = el('button', 'text-link text-link-muted', 'Clear');
+          clearLink.type = 'button';
+          clearLink.addEventListener('click', function () {
+            state.topicsFilter.search = '';
+            topicsSearch.value = '';
+            renderTopicsList();
+            renderQuickTopics();
+          });
+          quickTopics.appendChild(clearLink);
+        }
+      }
+
+      function renderTopicsList() {
+        clearNode(topicsList);
+        var list = getFilteredTopicBooks();
+
+        if (list.length === 0) {
+          topicsList.appendChild(el('div', 'empty-state', 'No books match your search.'));
+          return;
+        }
+
+        list.forEach(function (book) {
+          var row = el('div', 'topic-row');
+
+          // Left column
+          var left = el('div', 'topic-book-info');
+          left.appendChild(el('div', 'cover-md'));
+          var meta = el('div', 'topic-book-meta');
+          meta.appendChild(el('p', 'book-title', book.title));
+          meta.appendChild(el('p', 'topic-book-sub', book.author + ', ' + book.category));
+          var statusP = el('p', 'topic-book-status');
+          statusP.appendChild(el('span', statusClass(book.status), book.status));
+          meta.appendChild(statusP);
+          left.appendChild(meta);
+          row.appendChild(left);
+
+          // Right column
+          var right = el('div', 'topic-controls');
+
+          // Display badge toggles
+          var badgeGroup = el('div');
+          badgeGroup.appendChild(el('span', 'field-label', 'Display badge'));
+          var badgeRow = el('div', 'badge-toggle-row');
+
+          DISPLAY_BADGES.forEach(function (badgeName) {
+            var btn = el(
+              'button',
+              'toggle-btn' + (book.badge === badgeName ? ' is-selected' : ''),
+              badgeName
+            );
+            btn.type = 'button';
+            btn.addEventListener('click', function () {
+              book.badge = badgeName;
+              logActivity(book.title, 'Book updated');
+              renderTopicsList();
+              renderActivity();
+            });
+            badgeRow.appendChild(btn);
+          });
+          badgeGroup.appendChild(badgeRow);
+          right.appendChild(badgeGroup);
+
+          // Bottom two columns: Homepage section + Topic tags
+          var subgrid = el('div', 'topic-subgrid');
+
+          // Homepage section
+          var sectionGroup = el('div');
+          var sectionLabel = el('label', 'field-label', 'Homepage section');
+          var sectionSelectId = 'section-' + book.id;
+          sectionLabel.setAttribute('for', sectionSelectId);
+          var sectionSelect = el('select', 'select');
+          sectionSelect.id = sectionSelectId;
+          sectionSelect.style.width = '100%';
+
+          HOMEPAGE_SECTIONS.forEach(function (sec) {
+            var opt = document.createElement('option');
+            opt.value = sec;
+            opt.textContent = sec;
+            if (book.section === sec) opt.selected = true;
+            sectionSelect.appendChild(opt);
+          });
+
+          sectionSelect.addEventListener('change', function () {
+            book.section = sectionSelect.value;
+            logActivity(book.title, 'Book updated');
+            renderActivity();
+          });
+
+          sectionGroup.appendChild(sectionLabel);
+          sectionGroup.appendChild(sectionSelect);
+          subgrid.appendChild(sectionGroup);
+
+          // Topic tags
+          var tagsGroup = el('div');
+          var tagsLabel = el('label', 'field-label', 'Topic tags');
+          var tagInputId = 'tag-input-' + book.id;
+          tagsLabel.setAttribute('for', tagInputId);
+
+          var tagInputRow = el('div', 'tag-input-row');
+          var tagInput = el('input', 'input');
+          tagInput.type = 'text';
+          tagInput.id = tagInputId;
+          tagInput.placeholder = 'Add a topic tag';
+
+          var addTagBtn = el('button', 'btn btn-secondary', 'Add');
+          addTagBtn.type = 'button';
+
+          function addTag() {
+            var val = tagInput.value.trim();
+            if (!val) return;
+            var exists = book.tags.some(function (t) {
+              return t.toLowerCase() === val.toLowerCase();
+            });
+            if (exists) {
+              tagInput.value = '';
+              return;
+            }
+            book.tags.push(val);
+            logActivity(book.title, 'Book updated');
+            renderTopicsList();
+            renderActivity();
+            var nextInput = document.getElementById(tagInputId);
+            if (nextInput) nextInput.focus();
+          }
+
+          addTagBtn.addEventListener('click', addTag);
+          tagInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addTag();
+            }
+          });
+
+          tagInputRow.appendChild(tagInput);
+          tagInputRow.appendChild(addTagBtn);
+          tagsGroup.appendChild(tagsLabel);
+          tagsGroup.appendChild(tagInputRow);
+
+          if (book.tags.length > 0) {
+            var tagsList = el('div', 'tags-list');
+            book.tags.forEach(function (tag) {
+              var chip = el('span', 'tag-chip');
+              chip.appendChild(el('span', '', tag));
+              var removeBtn = el('button', 'tag-remove', '×');
+              removeBtn.type = 'button';
+              removeBtn.setAttribute('aria-label', 'Remove tag ' + tag);
+              removeBtn.addEventListener('click', function () {
+                book.tags = book.tags.filter(function (t) { return t !== tag; });
+                logActivity(book.title, 'Book updated');
+                renderTopicsList();
+                renderActivity();
+              });
+              chip.appendChild(removeBtn);
+              tagsList.appendChild(chip);
+            });
+            tagsGroup.appendChild(tagsList);
+          }
+
+          subgrid.appendChild(tagsGroup);
+          right.appendChild(subgrid);
+          row.appendChild(right);
+          topicsList.appendChild(row);
+        });
+      }
+
+      function renderDrawer() {
+        clearNode(inlineDrawer);
+        if (!state.drawer) {
+          inlineDrawer.classList.add('hidden');
+          return;
+        }
+        inlineDrawer.classList.remove('hidden');
+
+        if (state.drawer.mode === 'preview') {
+          var previewBook = state.books.find(function (b) { return b.id === state.drawer.bookId; });
+          if (!previewBook) {
+            state.drawer = null;
+            inlineDrawer.classList.add('hidden');
+            return;
+          }
+
+          var pHeader = el('div', 'drawer-header');
+          pHeader.appendChild(el('h2', 'drawer-title', 'Book preview'));
+          var closePreview = el('button', 'btn btn-secondary', 'Close');
+          closePreview.type = 'button';
+          closePreview.addEventListener('click', function () {
+            state.drawer = null;
+            renderDrawer();
+          });
+          pHeader.appendChild(closePreview);
+          inlineDrawer.appendChild(pHeader);
+
+          var pBody = el('div', 'preview-grid');
+          pBody.appendChild(el('div', 'cover-md'));
+          var pMeta = el('div', 'preview-meta');
+          var pairs = [
+            ['Title', previewBook.title],
+            ['Author', previewBook.author],
+            ['Category', previewBook.category],
+            ['Price', previewBook.price],
+            ['Status', previewBook.status],
+            ['Uploaded', previewBook.uploaded],
+            ['Display badge', previewBook.badge],
+            ['Homepage section', previewBook.section],
+            ['Topic tags', previewBook.tags.length ? previewBook.tags.join(', ') : 'None']
+          ];
+          pairs.forEach(function (pair) {
+            var item = el('div');
+            item.appendChild(el('span', 'field-label', pair[0]));
+            item.appendChild(el('div', '', pair[1]));
+            pMeta.appendChild(item);
+          });
+          pBody.appendChild(pMeta);
+          inlineDrawer.appendChild(pBody);
+          return;
+        }
+
+        // Add or Edit form
+        var isEdit = state.drawer.mode === 'edit';
+        var targetBook = isEdit
+          ? state.books.find(function (b) { return b.id === state.drawer.bookId; })
+          : null;
+
+        var header = el('div', 'drawer-header');
+        header.appendChild(el('h2', 'drawer-title', isEdit ? 'Edit book' : 'Add new book'));
+        var cancelTop = el('button', 'btn btn-secondary', 'Close');
+        cancelTop.type = 'button';
+        cancelTop.addEventListener('click', function () {
+          state.drawer = null;
+          renderDrawer();
+        });
+        header.appendChild(cancelTop);
+        inlineDrawer.appendChild(header);
+
+        var form = el('form');
+        var grid = el('div', 'form-grid');
+
+        function makeField(labelText, inputEl) {
+          var wrap = el('div');
+          var lbl = el('label', 'field-label', labelText);
+          lbl.setAttribute('for', inputEl.id);
+          wrap.appendChild(lbl);
+          wrap.appendChild(inputEl);
+          return wrap;
+        }
+
+        var titleInput = el('input', 'input');
+        titleInput.id = 'form-title';
+        titleInput.type = 'text';
+        titleInput.value = targetBook ? targetBook.title : '';
+        titleInput.placeholder = 'Book title';
+
+        var authorInput = el('input', 'input');
+        authorInput.id = 'form-author';
+        authorInput.type = 'text';
+        authorInput.value = targetBook ? targetBook.author : '';
+        authorInput.placeholder = 'Author name';
+
+        var catSelect = el('select', 'select');
+        catSelect.id = 'form-category';
+        CATEGORIES.forEach(function (cat) {
+          var opt = document.createElement('option');
+          opt.value = cat;
+          opt.textContent = cat;
+          if (targetBook && targetBook.category === cat) opt.selected = true;
+          catSelect.appendChild(opt);
+        });
+
+        var priceInput = el('input', 'input');
+        priceInput.id = 'form-price';
+        priceInput.type = 'text';
+        priceInput.value = targetBook ? targetBook.price : 'Free';
+        priceInput.placeholder = 'Free or price';
+
+        var statusSelect = el('select', 'select');
+        statusSelect.id = 'form-status';
+        BOOK_STATUSES.forEach(function (st) {
+          var opt = document.createElement('option');
+          opt.value = st;
+          opt.textContent = st;
+          if (targetBook ? targetBook.status === st : st === 'Published') opt.selected = true;
+          statusSelect.appendChild(opt);
+        });
+
+        grid.appendChild(makeField('Title', titleInput));
+        grid.appendChild(makeField('Author', authorInput));
+        grid.appendChild(makeField('Category', catSelect));
+        grid.appendChild(makeField('Price', priceInput));
+        grid.appendChild(makeField('Status', statusSelect));
+        form.appendChild(grid);
+
+        var errBox = el('div', 'form-error hidden');
+        form.appendChild(errBox);
+
+        var actions = el('div', 'form-actions');
+        var cancelBtn = el('button', 'btn btn-secondary', 'Cancel');
+        cancelBtn.type = 'button';
+        cancelBtn.addEventListener('click', function () {
+          state.drawer = null;
+          renderDrawer();
+        });
+
+        var saveBtn = el('button', 'btn btn-primary', isEdit ? 'Save changes' : 'Add book');
+        saveBtn.type = 'submit';
+        actions.appendChild(cancelBtn);
+        actions.appendChild(saveBtn);
+        form.appendChild(actions);
+
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var titleVal = titleInput.value.trim();
+          var authorVal = authorInput.value.trim();
+          var priceVal = priceInput.value.trim() || 'Free';
+          if (!titleVal || !authorVal) {
+            errBox.textContent = 'Please enter both a title and an author.';
+            errBox.classList.remove('hidden');
+            return;
+          }
+
+          if (isEdit && targetBook) {
+            var prevStatus = targetBook.status;
+            targetBook.title = titleVal;
+            targetBook.author = authorVal;
+            targetBook.category = catSelect.value;
+            targetBook.price = priceVal;
+            targetBook.status = statusSelect.value;
+            if (prevStatus !== targetBook.status && targetBook.status === 'Published') {
+              logActivity(targetBook.title, 'Book published');
+            } else {
+              logActivity(targetBook.title, 'Book updated');
+            }
+          } else {
+            var created = {
+              id: state.nextId++,
+              title: titleVal,
+              author: authorVal,
+              category: catSelect.value,
+              price: priceVal,
+              status: statusSelect.value,
+              uploaded: formatTodayDate(),
+              badge: 'None',
+              section: 'None',
+              tags: []
+            };
+            state.books.unshift(created);
+            logActivity(
+              created.title,
+              created.status === 'Published' ? 'Book published' : 'Book created'
+            );
+          }
+
+          state.drawer = null;
+          renderDrawer();
+          renderHeaderAndTabs();
+          renderAllBooksView();
+          renderTopicsView();
+        });
+
+        inlineDrawer.appendChild(form);
+        titleInput.focus();
+      }
+
+      function renderAllBooksView() {
+        renderStats();
+        renderBooksTable();
+        renderActivity();
+      }
+
+      function renderTopicsView() {
+        renderQuickTopics();
+        renderTopicsList();
+      }
+
+      // Event listeners
+      tabBooks.addEventListener('click', function () {
+        state.activeTab = 'books';
+        state.confirmDeleteId = null;
+        renderHeaderAndTabs();
+      });
+
+      tabTopics.addEventListener('click', function () {
+        state.activeTab = 'topics';
+        state.confirmDeleteId = null;
+        renderHeaderAndTabs();
+      });
+
+      addBookBtn.addEventListener('click', function () {
+        state.confirmDeleteId = null;
+        state.drawer = { mode: 'add' };
+        renderDrawer();
+      });
+
+      booksSearch.addEventListener('input', function () {
+        state.booksFilter.search = booksSearch.value;
+        state.confirmDeleteId = null;
+        renderBooksTable();
+      });
+
+      booksStatusFilter.addEventListener('change', function () {
+        state.booksFilter.status = booksStatusFilter.value;
+        state.confirmDeleteId = null;
+        renderBooksTable();
+      });
+
+      booksCategoryFilter.addEventListener('change', function () {
+        state.booksFilter.category = booksCategoryFilter.value;
+        state.confirmDeleteId = null;
+        renderBooksTable();
+      });
+
+      booksSort.addEventListener('change', function () {
+        state.booksFilter.sort = booksSort.value;
+        renderBooksTable();
+      });
+
+      topicsSearch.addEventListener('input', function () {
+        state.topicsFilter.search = topicsSearch.value;
+        renderQuickTopics();
+        renderTopicsList();
+      });
+
+      topicsBadgeFilter.addEventListener('change', function () {
+        state.topicsFilter.badge = topicsBadgeFilter.value;
+        renderTopicsList();
+      });
+
+      signoutBtn.addEventListener('click', function () {
+        mainApp.classList.add('hidden');
+        userArea.classList.add('hidden');
+        signedOutView.classList.remove('hidden');
+      });
+
+      signinAgainBtn.addEventListener('click', function () {
+        signedOutView.classList.add('hidden');
+        mainApp.classList.remove('hidden');
+        userArea.classList.remove('hidden');
+      });
+
+      // Initial render
+      renderHeaderAndTabs();
+      renderAllBooksView();
+      renderTopicsView();
+    })();
+  </script>
+</body>
+
+</html>

@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Lock, LogOut, AlertTriangle, Loader2 } from 'lucide-react';
 import { authApi } from '../utils/apiClient';
 import AdminBookDashboard from './AdminBookDashboard';
+
+const ADMIN_FONT = {
+  fontFamily: "'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+};
 
 export default function AdminPortal() {
   const [status, setStatus] = useState('checking'); // checking | unauthenticated | forbidden | authorized
@@ -79,143 +82,157 @@ export default function AdminPortal() {
 
   if (status === 'checking') {
     return (
-      <div className="min-h-screen bg-[#0D0F14] text-white flex items-center justify-center">
-        <div className="flex items-center gap-3 text-sm text-neutral-300">
-          <Loader2 className="w-5 h-5 animate-spin text-[#7C6CF6]" />
-          <span>Verifying administrator session...</span>
-        </div>
+      <div
+        className="min-h-screen bg-[#F5F5F5] text-[#0A0A0A] flex items-center justify-center p-4"
+        style={ADMIN_FONT}
+      >
+        <p className="text-[14px] text-[#5C5C5C]">Verifying administrator session...</p>
       </div>
     );
   }
 
   if (status === 'unauthenticated') {
     return (
-      <div className="min-h-screen bg-[#0D0F14] text-white flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-[#151821] border border-[#262B38] rounded-3xl p-8 shadow-2xl space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#4B3AE8] flex items-center justify-center shadow-lg">
-              <ShieldCheck className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-xl font-extrabold tracking-tight">NeuroReader Admin</h1>
-              <p className="text-xs text-neutral-400">Restricted console — authorized staff only</p>
-            </div>
+      <div
+        className="min-h-screen bg-[#F5F5F5] text-[#0A0A0A] flex flex-col"
+        style={ADMIN_FONT}
+      >
+        <header className="bg-white border-b border-[#DEDEDE]">
+          <div className="max-w-[1120px] mx-auto px-6 py-3.5 flex items-baseline gap-2 text-[15px]">
+            <span className="font-bold text-[#0A0A0A]">NeuroReader</span>
+            <span className="text-[#5C5C5C]">Admin Console</span>
           </div>
+        </header>
 
-          {loginError && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
-              {loginError}
-            </div>
-          )}
-
-          <form onSubmit={handleLogin} className="space-y-4">
+        <main className="flex-1 flex items-center justify-center p-6">
+          <div className="w-full max-w-[400px] bg-white border border-[#DEDEDE] rounded-[10px] p-7 space-y-5">
             <div>
-              <label className="block text-xs font-semibold text-neutral-300 mb-1.5">Admin Email</label>
-              <input
-                type="email"
-                required
-                autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@neuroread.app"
-                className="w-full px-4 py-2.5 rounded-xl bg-[#0D0F14] border border-[#2A3040] text-sm text-white focus:outline-none focus:border-[#7C6CF6]"
-              />
+              <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#0A0A0A]">
+                Sign in
+              </h1>
+              <p className="text-[14px] text-[#5C5C5C] mt-1">
+                Authorized bookstore staff only.
+              </p>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-neutral-300 mb-1.5">Password</label>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="w-full px-4 py-2.5 rounded-xl bg-[#0D0F14] border border-[#2A3040] text-sm text-white focus:outline-none focus:border-[#7C6CF6]"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-2.5 rounded-xl bg-[#4B3AE8] hover:bg-[#5E4DF5] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <Lock className="w-4 h-4" />
-              <span>{submitting ? 'Authenticating...' : 'Sign In to Admin Console'}</span>
-            </button>
-          </form>
 
-          <p className="text-[11px] text-neutral-500 text-center">
-            All admin actions are authenticated via RS256 JWT and logged for audit compliance.
-          </p>
-        </div>
+            {loginError && (
+              <div className="p-3 rounded-[6px] bg-white border border-[#0A0A0A] text-[#0A0A0A] text-[13px]">
+                {loginError}
+              </div>
+            )}
+
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-[13px] text-[#5C5C5C] mb-1.5">
+                  Admin email
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@neuroread.app"
+                  className="w-full px-3 py-[9px] rounded-[6px] bg-white border border-[#DEDEDE] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]"
+                />
+              </div>
+              <div>
+                <label className="block text-[13px] text-[#5C5C5C] mb-1.5">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••••••"
+                  className="w-full px-3 py-[9px] rounded-[6px] bg-white border border-[#DEDEDE] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-[9px] px-4 rounded-[6px] bg-[#0A0A0A] hover:opacity-85 disabled:opacity-50 text-white text-[14px] font-medium transition-opacity"
+              >
+                {submitting ? 'Signing in...' : 'Sign in'}
+              </button>
+            </form>
+          </div>
+        </main>
       </div>
     );
   }
 
   if (status === 'forbidden') {
     return (
-      <div className="min-h-screen bg-[#0D0F14] text-white flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-[#151821] border border-rose-500/30 rounded-3xl p-8 text-center space-y-4 shadow-2xl">
-          <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center mx-auto">
-            <AlertTriangle className="w-6 h-6" />
+      <div
+        className="min-h-screen bg-[#F5F5F5] text-[#0A0A0A] flex flex-col"
+        style={ADMIN_FONT}
+      >
+        <header className="bg-white border-b border-[#DEDEDE]">
+          <div className="max-w-[1120px] mx-auto px-6 py-3.5 flex items-baseline gap-2 text-[15px]">
+            <span className="font-bold text-[#0A0A0A]">NeuroReader</span>
+            <span className="text-[#5C5C5C]">Admin Console</span>
           </div>
-          <h1 className="text-xl font-extrabold">403 — Access Denied</h1>
-          <p className="text-sm text-neutral-400">
-            Signed in as <strong className="text-white">{adminUser?.email}</strong>, which does not have administrator privileges.
-          </p>
-          <div className="flex justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold"
-            >
-              Sign Out
-            </button>
-            <a
-              href="/"
-              className="px-5 py-2.5 rounded-xl border border-[#2A3040] text-neutral-200 hover:bg-[#1E222E] text-sm font-semibold"
-            >
-              Return to Site
-            </a>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center p-6">
+          <div className="w-full max-w-[420px] bg-white border border-[#DEDEDE] rounded-[10px] p-7 space-y-4">
+            <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#0A0A0A]">
+              Access denied
+            </h1>
+            <p className="text-[14px] text-[#5C5C5C]">
+              Signed in as <strong className="font-semibold text-[#0A0A0A]">{adminUser?.email}</strong>, which does not have administrator privileges.
+            </p>
+            <div className="flex items-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-4 py-[9px] rounded-[6px] bg-[#0A0A0A] hover:opacity-85 text-white text-[14px] font-medium"
+              >
+                Sign out
+              </button>
+              <a
+                href="/"
+                className="px-4 py-[9px] rounded-[6px] border border-[#DEDEDE] bg-white hover:border-[#0A0A0A] text-[#0A0A0A] text-[14px] font-medium"
+              >
+                Return to site
+              </a>
+            </div>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F6FA] flex flex-col">
-      {/* Dedicated Admin Header (zero user site UI) */}
-      <header className="sticky top-0 z-40 bg-[#0D0F14] text-white border-b border-[#232836]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#4B3AE8] flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <span className="font-extrabold text-sm tracking-tight block leading-tight">
-                NeuroReader Admin Console
-              </span>
-              <span className="text-[11px] text-neutral-400">Isolated Staff Workspace</span>
-            </div>
+    <div
+      className="min-h-screen bg-[#F5F5F5] text-[#0A0A0A] flex flex-col"
+      style={{ fontFamily: "'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}
+    >
+      {/* Top Bar */}
+      <header className="bg-white border-b border-[#DEDEDE]">
+        <div className="max-w-[1120px] mx-auto px-6 py-3.5 flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-baseline gap-2 text-[15px]">
+            <span className="font-bold text-[#0A0A0A]">NeuroReader</span>
+            <span className="text-[#5C5C5C]">Admin Console</span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden sm:inline text-xs text-neutral-300 bg-[#1A1E29] border border-[#2A3040] px-3 py-1.5 rounded-full">
-              {adminUser?.email}
-            </span>
+          <div className="flex items-center gap-4 text-[13px]">
+            <span className="text-[#5C5C5C]">{adminUser?.email}</span>
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-full bg-[#1E222E] hover:bg-rose-600/90 text-white border border-[#2E3446] transition-colors"
+              className="text-[13px] text-[#0A0A0A] underline underline-offset-[3px] hover:opacity-70 transition-opacity"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
+              Sign out
             </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="flex-1 max-w-[1120px] w-full mx-auto px-6 pt-8 pb-16">
         <AdminBookDashboard />
       </main>
     </div>
