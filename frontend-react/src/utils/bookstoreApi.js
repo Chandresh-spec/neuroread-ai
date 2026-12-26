@@ -3,8 +3,23 @@
  * Reuses direct-to-S3 presigned POST upload from storageApi.js.
  */
 import { storageApi } from './storageApi';
+import { authApi } from './apiClient';
 
-async function request(url, options = {}) {
+function formatApiError(data) {
+  if (typeof data?.error?.message === 'string') return data.error.message;
+  if (typeof data?.detail === 'string') return data.detail;
+  if (data && typeof data === 'object') {
+    const firstKey = Object.keys(data)[0];
+    if (firstKey) {
+      const val = data[firstKey];
+      if (Array.isArray(val) && val.length > 0) return `${firstKey}: ${val[0]}`;
+      if (typeof val === 'string') return `${firstKey}: ${val}`;
+    }
+  }
+  return 'Bookstore request failed.';
+}
+
+async function request(url, options = {}, isRetry = false) {
   const { headers: optHeaders, ...restOptions } = options;
   const res = await fetch(url, {
     credentials: 'include',
@@ -15,14 +30,19 @@ async function request(url, options = {}) {
     },
   });
 
+  if (res.status === 401 && !isRetry) {
+    try {
+      await authApi.refresh();
+      return request(url, options, true);
+    } catch {
+      window.dispatchEvent(new CustomEvent('neuroread:auth:expired'));
+    }
+  }
+
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const msg =
-      typeof data?.error?.message === 'string'
-        ? data.error.message
-        : data?.detail || 'Bookstore request failed.';
-    const err = new Error(msg);
+    const err = new Error(formatApiError(data));
     err.status = res.status;
     err.code = data?.error?.code;
     throw err;

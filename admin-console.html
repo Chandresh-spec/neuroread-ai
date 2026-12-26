@@ -763,8 +763,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title" id="page-title">Book management</h1>
-        <p class="page-subtitle" id="page-subtitle">Upload, review, approve and publish books to the NeuroReader
-          Bookstore.</p>
       </div>
       <button type="button" class="btn btn-primary" id="add-book-btn">Add new book</button>
     </div>
@@ -911,7 +909,6 @@
       var signinAgainBtn = document.getElementById('signin-again-btn');
 
       var pageTitle = document.getElementById('page-title');
-      var pageSubtitle = document.getElementById('page-subtitle');
       var addBookBtn = document.getElementById('add-book-btn');
       var tabBooks = document.getElementById('tab-books');
       var tabTopics = document.getElementById('tab-topics');
@@ -1058,9 +1055,6 @@
       function renderHeaderAndTabs() {
         var isBooks = state.activeTab === 'books';
         pageTitle.textContent = isBooks ? 'Book management' : 'Topics and tags';
-        pageSubtitle.textContent = isBooks
-          ? 'Upload, review, approve and publish books to the NeuroReader Bookstore.'
-          : 'Assign homepage badges, sections and topic tags to books.';
 
         tabBooks.classList.toggle('is-active', isBooks);
         tabTopics.classList.toggle('is-active', !isBooks);

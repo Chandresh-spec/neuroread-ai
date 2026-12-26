@@ -1,23 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  BookOpen,
-  Plus,
-  Search,
   CheckCircle2,
-  XCircle,
-  Clock,
-  FileText,
-  Trash2,
-  Edit3,
-  Eye,
-  EyeOff,
-  Star,
-  Upload,
   ArrowLeft,
   AlertCircle,
-  Sparkles,
-  Tag,
-  X,
 } from 'lucide-react';
 import { bookstoreApi } from '../utils/bookstoreApi';
 import { BOOK_CATEGORIES } from '../data/libraryBooksData';
@@ -69,15 +54,23 @@ const BADGE_OPTIONS = [
   { value: 'WELLBEING', label: 'Wellbeing' },
 ];
 
+function getTodayDateInput() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 const EMPTY_FORM = {
   title: '',
   subtitle: '',
   author: '',
   description: '',
-  category_name: 'Self-Help',
+  category_name: 'Self-Help & Personal Development',
   isbn: '',
   language: 'English',
-  publication_date: '',
+  publication_date: getTodayDateInput(),
   page_count: 1,
   tags: '',
   is_free: true,
@@ -127,6 +120,8 @@ export default function AdminBookDashboard({ onBack }) {
   const [coverProgress, setCoverProgress] = useState(0);
   const [pdfProgress, setPdfProgress] = useState(0);
   const [saving, setSaving] = useState(false);
+  const coverInputRef = useRef(null);
+  const pdfInputRef = useRef(null);
 
   const [confirmAction, setConfirmAction] = useState(null); // { type: 'publish'|'reject'|'delete', book }
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -163,26 +158,33 @@ export default function AdminBookDashboard({ onBack }) {
   }, [loadData]);
 
   const openAddForm = () => {
+    setError('');
     setEditingBook(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      publication_date: getTodayDateInput(),
+    });
     setCoverFile(null);
     setPdfFile(null);
     setCoverProgress(0);
     setPdfProgress(0);
+    if (coverInputRef.current) coverInputRef.current.value = '';
+    if (pdfInputRef.current) pdfInputRef.current.value = '';
     setView('form');
   };
 
   const openEditForm = (book) => {
+    setError('');
     setEditingBook(book);
     setForm({
       title: book.title || '',
       subtitle: book.subtitle || '',
       author: book.author || '',
       description: book.description || '',
-      category_name: book.category_name || 'Self-Help',
+      category_name: book.category_name || 'Self-Help & Personal Development',
       isbn: book.isbn || '',
       language: book.language || 'English',
-      publication_date: book.publication_date || '',
+      publication_date: book.publication_date || getTodayDateInput(),
       page_count: book.page_count || 1,
       tags: Array.isArray(book.tags) ? book.tags.join(', ') : '',
       is_free: Boolean(book.is_free),
@@ -199,6 +201,8 @@ export default function AdminBookDashboard({ onBack }) {
     setPdfFile(null);
     setCoverProgress(0);
     setPdfProgress(0);
+    if (coverInputRef.current) coverInputRef.current.value = '';
+    if (pdfInputRef.current) pdfInputRef.current.value = '';
     setView('form');
   };
 
@@ -425,11 +429,6 @@ export default function AdminBookDashboard({ onBack }) {
                 ? 'Topics and tags'
                 : 'Book management'}
             </h1>
-            <p className="text-[15px] text-[#5C5C5C] mt-1.5">
-              {view === 'tags'
-                ? 'Assign homepage badges, sections and topic tags to books.'
-                : 'Upload, review, approve and publish books to the NeuroReader Bookstore.'}
-            </p>
           </div>
         </div>
 
@@ -1041,10 +1040,22 @@ export default function AdminBookDashboard({ onBack }) {
             </div>
             {!form.is_free && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <input type="number" step="0.01" placeholder="Buy price (₹)" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="px-3 py-[9px] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] rounded-[6px] border border-[#DEDEDE] bg-white hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]" />
-                <input type="number" step="0.01" placeholder="Rent price (₹)" value={form.rent_price} onChange={(e) => setForm({ ...form, rent_price: e.target.value })} className="px-3 py-[9px] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] rounded-[6px] border border-[#DEDEDE] bg-white hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]" />
-                <input type="number" step="0.01" placeholder="Original price" value={form.original_price} onChange={(e) => setForm({ ...form, original_price: e.target.value })} className="px-3 py-[9px] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] rounded-[6px] border border-[#DEDEDE] bg-white hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]" />
-                <input type="number" min="0" max="100" placeholder="Discount %" value={form.discount_percentage} onChange={(e) => setForm({ ...form, discount_percentage: e.target.value })} className="px-3 py-[9px] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] rounded-[6px] border border-[#DEDEDE] bg-white hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]" />
+                <div>
+                  <label className="block text-[13px] text-[#5C5C5C] mb-1">Buy price (₹)</label>
+                  <input type="number" min="0" step="0.01" placeholder="0.00" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="w-full px-3 py-[9px] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] rounded-[6px] border border-[#DEDEDE] bg-white hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]" />
+                </div>
+                <div>
+                  <label className="block text-[13px] text-[#5C5C5C] mb-1">Rent price (₹)</label>
+                  <input type="number" min="0" step="0.01" placeholder="0.00" value={form.rent_price} onChange={(e) => setForm({ ...form, rent_price: e.target.value })} className="w-full px-3 py-[9px] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] rounded-[6px] border border-[#DEDEDE] bg-white hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]" />
+                </div>
+                <div>
+                  <label className="block text-[13px] text-[#5C5C5C] mb-1">Original price (₹)</label>
+                  <input type="number" min="0" step="0.01" placeholder="Optional" value={form.original_price} onChange={(e) => setForm({ ...form, original_price: e.target.value })} className="w-full px-3 py-[9px] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] rounded-[6px] border border-[#DEDEDE] bg-white hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]" />
+                </div>
+                <div>
+                  <label className="block text-[13px] text-[#5C5C5C] mb-1">Discount (%)</label>
+                  <input type="number" min="0" max="100" placeholder="0" value={form.discount_percentage} onChange={(e) => setForm({ ...form, discount_percentage: e.target.value })} className="w-full px-3 py-[9px] text-[14px] text-[#0A0A0A] placeholder-[#5C5C5C] rounded-[6px] border border-[#DEDEDE] bg-white hover:border-[#5C5C5C] focus:outline-none focus:border-[#0A0A0A]" />
+                </div>
               </div>
             )}
           </div>
@@ -1059,6 +1070,7 @@ export default function AdminBookDashboard({ onBack }) {
                 Book cover (JPEG, PNG, WebP)
               </p>
               <input
+                ref={coverInputRef}
                 id="admin-book-cover-input"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -1084,6 +1096,7 @@ export default function AdminBookDashboard({ onBack }) {
                       e.stopPropagation();
                       setCoverFile(null);
                       setCoverProgress(0);
+                      if (coverInputRef.current) coverInputRef.current.value = '';
                     }}
                     className="px-1.5 text-[14px] text-[#5C5C5C] hover:text-[#0A0A0A]"
                     aria-label="Remove cover file"
@@ -1107,6 +1120,7 @@ export default function AdminBookDashboard({ onBack }) {
                 Book PDF
               </p>
               <input
+                ref={pdfInputRef}
                 id="admin-book-pdf-input"
                 type="file"
                 accept="application/pdf"
@@ -1132,6 +1146,7 @@ export default function AdminBookDashboard({ onBack }) {
                       e.stopPropagation();
                       setPdfFile(null);
                       setPdfProgress(0);
+                      if (pdfInputRef.current) pdfInputRef.current.value = '';
                     }}
                     className="px-1.5 text-[14px] text-[#5C5C5C] hover:text-[#0A0A0A]"
                     aria-label="Remove PDF file"
@@ -1170,14 +1185,25 @@ export default function AdminBookDashboard({ onBack }) {
             >
               {saving ? 'Saving...' : 'Save as draft'}
             </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => handleSaveBook('PENDING_REVIEW')}
-              className="px-4 py-[9px] rounded-[6px] bg-[#0A0A0A] hover:opacity-85 text-white text-[14px] font-medium disabled:opacity-50"
-            >
-              {saving ? 'Uploading...' : 'Submit for review'}
-            </button>
+            {editingBook && editingBook.status !== 'DRAFT' ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSaveBook(editingBook.status)}
+                className="px-4 py-[9px] rounded-[6px] bg-[#0A0A0A] hover:opacity-85 text-white text-[14px] font-medium disabled:opacity-50"
+              >
+                {saving ? 'Saving...' : 'Save changes'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSaveBook('PENDING_REVIEW')}
+                className="px-4 py-[9px] rounded-[6px] bg-[#0A0A0A] hover:opacity-85 text-white text-[14px] font-medium disabled:opacity-50"
+              >
+                {saving ? 'Uploading...' : 'Submit for review'}
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -1,4 +1,5 @@
 import logging
+import re
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Q
@@ -62,6 +63,54 @@ def _ensure_default_categories():
         BookCategory.objects.get_or_create(name=name)
 
 
+def _get_initials(text: str) -> str:
+    return "".join(word[0].lower() for word in re.findall(r"[A-Za-z0-9]+", text or ""))
+
+
+def _book_matches_search(book: Book, search: str) -> bool:
+    query = (search or "").strip().lower()
+    if not query:
+        return True
+
+    searchable_parts = [
+        book.title or "",
+        book.subtitle or "",
+        book.author or "",
+        book.description or "",
+        book.category.name if book.category_id and book.category else "",
+        book.isbn or "",
+        book.language or "",
+        " ".join(str(t) for t in (book.tags or [])),
+    ]
+    haystack = " ".join(searchable_parts).lower()
+
+    tokens = [t for t in re.split(r"\s+", query) if t]
+    if tokens and all(token in haystack for token in tokens):
+        return True
+
+    compact_query = re.sub(r"[^a-z0-9]", "", query)
+    if compact_query:
+        title_initials = _get_initials(book.title)
+        author_initials = _get_initials(book.author)
+        if title_initials.startswith(compact_query) or compact_query in title_initials:
+            return True
+        if author_initials.startswith(compact_query):
+            return True
+
+    return False
+
+
+def _apply_book_search(qs, search: str):
+    if not search:
+        return qs
+    matching_ids = [
+        book.id
+        for book in qs.select_related("category")
+        if _book_matches_search(book, search)
+    ]
+    return qs.filter(id__in=matching_ids)
+
+
 # ── Admin Book Management Views ──────────────────────────────────────────────
 
 class AdminBookStatsView(APIView):
@@ -96,7 +145,7 @@ class AdminBookListCreateView(APIView):
         sort = request.query_params.get("sort", "newest").strip().lower()
 
         if search:
-            qs = qs.filter(Q(title__icontains=search) | Q(author__icontains=search))
+            qs = _apply_book_search(qs, search)
         if status_filter and status_filter != "ALL":
             qs = qs.filter(status=status_filter)
         if category and category != "all":
@@ -331,7 +380,7 @@ class StoreBookListView(APIView):
         sort = request.query_params.get("sort", "newest").strip().lower()
 
         if search:
-            qs = qs.filter(Q(title__icontains=search) | Q(author__icontains=search))
+            qs = _apply_book_search(qs, search)
         if category and category != "all":
             qs = qs.filter(category__slug=category)
         if pricing == "free":
@@ -357,7 +406,7 @@ class StoreTrendingBooksView(APIView):
         if cached is not None:
             response = Response(cached)
             response["X-Cache"] = "HIT"
-            response["Cache-Control"] = "public, max-age=60"
+            response["Cache-Control"] = "no-cache"
             return response
 
         qs = (
@@ -371,7 +420,7 @@ class StoreTrendingBooksView(APIView):
 
         response = Response(data)
         response["X-Cache"] = "MISS"
-        response["Cache-Control"] = "public, max-age=60"
+        response["Cache-Control"] = "no-cache"
         return response
 
 

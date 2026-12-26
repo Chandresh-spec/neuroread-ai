@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { libraryBooks, libraryGenres } from '../data/libraryBooksData';
 import { bookstoreApi } from '../utils/bookstoreApi';
+import { matchesBookSearch } from '../utils/bookSearch';
 
 function LibraryCover({ src, alt, className = '' }) {
   const [status, setStatus] = useState(src ? 'loading' : 'error');
@@ -168,13 +169,8 @@ export default function LibrarySection({ onOpenReader }) {
 
   const filteredBooks = useMemo(() => {
     return books.filter((book) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesQuery =
-          book.title.toLowerCase().includes(q) ||
-          book.author.toLowerCase().includes(q) ||
-          book.genre.toLowerCase().includes(q);
-        if (!matchesQuery) return false;
+      if (searchQuery.trim() && !matchesBookSearch(book, searchQuery)) {
+        return false;
       }
 
       if (
@@ -481,7 +477,7 @@ export default function LibrarySection({ onOpenReader }) {
                 {selectedBook.genre}
               </span>
               <span className="text-xs text-[#6B665F]">
-                {selectedBook.format} · {selectedBook.readTime}
+                {selectedBook.format}
               </span>
             </div>
 
@@ -722,7 +718,7 @@ export default function LibrarySection({ onOpenReader }) {
                     </p>
 
                     <p className="text-[11px] text-[#7B756D] mt-0.5 truncate">
-                      {book.format} · {book.readTime}
+                      {book.format}
                     </p>
                   </div>
 

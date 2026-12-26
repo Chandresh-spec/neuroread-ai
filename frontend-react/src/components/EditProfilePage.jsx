@@ -34,6 +34,10 @@ export default function EditProfilePage({
   onSaveProfile,
   onUploadAvatar,
   onRemoveAvatar,
+  accessibilityState,
+  onChangeAccessibility,
+  audioDefaults,
+  onSaveAudioDefaults,
   onBack,
 }) {
   // Parse initial name into first & last name
@@ -58,10 +62,10 @@ export default function EditProfilePage({
   const [isEditingPhone, setIsEditingPhone] = useState(false);
   const [tempPhone, setTempPhone] = useState(profile?.phone || '+91 98765 43210');
 
-  // Reading Preferences
-  const [dyslexiaFont, setDyslexiaFont] = useState(profile?.dyslexiaFont ?? true);
-  const [focusLine, setFocusLine] = useState(profile?.focusLine ?? false);
-  const [readAloudSpeed, setReadAloudSpeed] = useState(profile?.readAloudSpeed || '1.0x');
+  // Reading Preferences (wired to App accessibility & audio state)
+  const dyslexiaFont = accessibilityState?.fontMode === 'dyslexic';
+  const focusLine = !!accessibilityState?.focusMode;
+  const readAloudSpeed = `${Number(audioDefaults?.playbackSpeed || 1).toFixed(1)}x`;
 
   // Feedback states
   const [savedStatus, setSavedStatus] = useState('');
@@ -132,16 +136,6 @@ export default function EditProfilePage({
       language,
     });
     setSavedStatus('Personal details updated successfully');
-    setTimeout(() => setSavedStatus(''), 3000);
-  };
-
-  const handleSavePreferences = () => {
-    onSaveProfile({
-      dyslexiaFont,
-      focusLine,
-      readAloudSpeed,
-    });
-    setSavedStatus('Reading preferences updated');
     setTimeout(() => setSavedStatus(''), 3000);
   };
 
@@ -352,9 +346,6 @@ export default function EditProfilePage({
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#EEF2FF] text-[#4B3AE8] border border-[#C7D2FE]">
                     <Sparkles className="w-3 h-3" />
                     Free Reader
-                  </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#F3F4F6] text-[#4B5563]">
-                    Member since 2024
                   </span>
                 </div>
 
@@ -604,10 +595,6 @@ export default function EditProfilePage({
                       <span className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider">
                         Email Address
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#059669] bg-[#ECFDF5] px-2 py-0.5 rounded-full border border-[#A7F3D0]">
-                        <Check className="w-3 h-3" />
-                        Verified
-                      </span>
                     </div>
                     <p className="text-sm font-medium text-[#111827]">{profile?.email}</p>
                     <p className="text-xs text-[#9CA3AF]">
@@ -622,10 +609,6 @@ export default function EditProfilePage({
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider">
                         Mobile Number
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#059669] bg-[#ECFDF5] px-2 py-0.5 rounded-full border border-[#A7F3D0]">
-                        <Check className="w-3 h-3" />
-                        Verified
                       </span>
                     </div>
                     {isEditingPhone ? (
@@ -705,8 +688,8 @@ export default function EditProfilePage({
                     role="switch"
                     aria-checked={dyslexiaFont}
                     onClick={() => {
-                      setDyslexiaFont(!dyslexiaFont);
-                      onSaveProfile({ dyslexiaFont: !dyslexiaFont });
+                      const nextFont = dyslexiaFont ? 'inter' : 'dyslexic';
+                      onChangeAccessibility?.({ fontMode: nextFont });
                       setSavedStatus('Dyslexia font preference updated');
                       setTimeout(() => setSavedStatus(''), 2500);
                     }}
@@ -735,8 +718,7 @@ export default function EditProfilePage({
                     role="switch"
                     aria-checked={focusLine}
                     onClick={() => {
-                      setFocusLine(!focusLine);
-                      onSaveProfile({ focusLine: !focusLine });
+                      onChangeAccessibility?.({ focusMode: !focusLine });
                       setSavedStatus('Focus line preference updated');
                       setTimeout(() => setSavedStatus(''), 2500);
                     }}
@@ -766,8 +748,11 @@ export default function EditProfilePage({
                         key={spd}
                         type="button"
                         onClick={() => {
-                          setReadAloudSpeed(spd);
-                          onSaveProfile({ readAloudSpeed: spd });
+                          const numericSpeed = parseFloat(spd);
+                          onSaveAudioDefaults?.({
+                            ...(audioDefaults || {}),
+                            playbackSpeed: numericSpeed,
+                          });
                           setSavedStatus(`Narration speed set to ${spd}`);
                           setTimeout(() => setSavedStatus(''), 2500);
                         }}
@@ -820,22 +805,6 @@ export default function EditProfilePage({
                   >
                     Change Password
                   </button>
-                </div>
-
-                {/* 2-Step Verification */}
-                <div className="py-4 flex items-center justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-[#111827]">Two-Factor Authentication (2FA)</p>
-                      <span className="text-[10px] font-semibold text-[#059669] bg-[#ECFDF5] px-2 py-0.5 rounded-full border border-[#A7F3D0]">
-                        Active
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#6B7280] mt-0.5">
-                      Verification code required via email or authenticator app.
-                    </p>
-                  </div>
-                  <span className="text-xs text-[#9CA3AF] font-medium">Configured</span>
                 </div>
 
                 {/* Active Session info */}

@@ -2,9 +2,34 @@ import React, { useState, useEffect } from 'react';
 import { Search, X, ArrowRight } from 'lucide-react';
 import { curatedBooks, readingHistory } from '../data/booksData';
 import { libraryBooks } from '../data/libraryBooksData';
+import { bookstoreApi } from '../utils/bookstoreApi';
+import { matchesBookSearch } from '../utils/bookSearch';
+
+function normalizeStoreBook(b) {
+  return {
+    id: b.id,
+    slug: b.slug,
+    title: b.title,
+    subtitle: b.subtitle || '',
+    author: b.author || 'Unknown Author',
+    description: b.description || '',
+    category_name: b.category_name || '',
+    genre: b.category_name || 'General',
+    tags: Array.isArray(b.tags) ? b.tags : [],
+    cover_url: b.cover_url || null,
+    coverUrl: b.cover_url || null,
+    is_free: Boolean(b.is_free),
+    isFree: Boolean(b.is_free),
+    price: Number(b.price || 0),
+    rent_price: Number(b.rent_price || 0),
+    language: b.language || 'English',
+  };
+}
 
 export default function SearchModal({ isOpen, onClose, onSelectBook }) {
   const [query, setQuery] = useState('');
+  const [storeBooks, setStoreBooks] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -16,15 +41,34 @@ export default function SearchModal({ isOpen, onClose, onSelectBook }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const data = await bookstoreApi.listPublicBooks({ search: query.trim() });
+        if (active && Array.isArray(data)) {
+          setStoreBooks(data.map(normalizeStoreBook));
+        }
+      } catch {
+        // Fallback to local books if store API is unavailable
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, query.trim() ? 180 : 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [isOpen, query]);
+
   if (!isOpen) return null;
 
-  const allBooks = [...readingHistory, ...curatedBooks, ...libraryBooks];
+  const fallbackBooks = [...readingHistory, ...curatedBooks, ...libraryBooks];
+  const allBooks = storeBooks.length > 0 ? storeBooks : fallbackBooks;
   const results = query.trim()
-    ? allBooks.filter(
-        (b) =>
-          b.title.toLowerCase().includes(query.toLowerCase()) ||
-          b.author.toLowerCase().includes(query.toLowerCase())
-      )
+    ? allBooks.filter((b) => matchesBookSearch(b, query))
     : allBooks.slice(0, 5);
 
   return (
@@ -59,7 +103,11 @@ export default function SearchModal({ isOpen, onClose, onSelectBook }) {
             {query.trim() ? 'Matching Results' : 'Suggested Reads'}
           </p>
 
-          {results.length === 0 ? (
+          {loading && results.length === 0 ? (
+            <div className="text-center py-8 text-[#6B665F] text-sm">
+              Searching books...
+            </div>
+          ) : results.length === 0 ? (
             <div className="text-center py-8 text-[#6B665F] text-sm">
               No books found matching "{query}"
             </div>
