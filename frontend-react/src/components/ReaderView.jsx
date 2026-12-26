@@ -14,11 +14,9 @@ import {
   Maximize2,
   Minimize2,
   Minus,
-  Moon,
   Plus,
   Quote,
   Sparkles,
-  Sun,
   User,
   X,
   AlignJustify,
@@ -149,10 +147,7 @@ export default function ReaderView({
   onOpenProfile,
   isSimulatedMobile = false,
   isSimulatedTablet = false,
-  defaultTheme = 'cream',
   defaultFont = 'serif',
-  focusMode = false,
-  onChangeAccessibility,
 }) {
   const doc = useMemo(() => getDocumentContent(book), [book]);
   const bookTitle = book?.title || book?.name || doc?.title || 'Untitled Document';
@@ -295,27 +290,7 @@ export default function ReaderView({
 
   const [spreadIndex, setSpreadIndex] = useState(0); // 0-based spread index
   const [singlePageIndex, setSinglePageIndex] = useState(0);
-  const [viewMode, setViewMode] = useState(() => {
-    if (isSimulatedMobile) return 'single';
-    if (typeof window !== 'undefined' && window.innerWidth < 640) return 'single';
-    return 'spread';
-  }); // single | spread | list
-
-  useEffect(() => {
-    if (isSimulatedMobile && viewMode === 'spread') {
-      setViewMode('single');
-    }
-  }, [isSimulatedMobile, viewMode]);
-
-  useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth < 640 && viewMode === 'spread') {
-        setViewMode('single');
-      }
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [viewMode]);
+  const [viewMode, setViewMode] = useState(isSimulatedMobile ? 'single' : 'spread'); // single | spread | list
   const [zoom, setZoom] = useState(100);
   const [isTurning, setIsTurning] = useState(null); // 'next' | 'prev' | null
   const [pageInput, setPageInput] = useState('1');
@@ -402,27 +377,10 @@ export default function ReaderView({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mobilePane, setMobilePane] = useState('reader'); // reader | assistant
 
-  // Typography & theme settings
-  const [isDark, setIsDark] = useState(defaultTheme === 'dark');
+  // Typography settings (kept inside the Aa popover)
   const [fontSize, setFontSize] = useState(15);
   const [lineHeight, setLineHeight] = useState(1.68);
   const [fontKey, setFontKey] = useState(defaultFont in FONT_FAMILIES ? defaultFont : 'serif');
-
-  useEffect(() => {
-    setIsDark(defaultTheme === 'dark');
-  }, [defaultTheme]);
-
-  useEffect(() => {
-    if (defaultFont in FONT_FAMILIES) {
-      setFontKey(defaultFont);
-    }
-  }, [defaultFont]);
-
-  const toggleDarkMode = () => {
-    const next = !isDark;
-    setIsDark(next);
-    onChangeAccessibility?.({ readerTheme: next ? 'dark' : 'cream' });
-  };
 
   // Reset to page 1 when switching books or finishing PDF load
   useEffect(() => {
@@ -668,38 +626,22 @@ export default function ReaderView({
 
   const renderPageContent = (pageParagraphs, pageNum, isRightPage = false) => {
     const isChapterStart = pageNum === 1;
-    const isSpread = viewMode === 'spread';
-    const scaledFontSize = Number((fontSize * (zoom / 100)).toFixed(1));
     return (
-      <div
-        className={`flex flex-col justify-between h-full ${
-          isSpread ? 'px-2.5 sm:px-8 py-3 sm:py-7' : 'px-5 sm:px-8 py-5 sm:py-7'
-        }`}
-      >
+      <div className="flex flex-col justify-between h-full px-6 sm:px-9 py-6 sm:py-8">
         {/* Running header */}
         <div>
-          <div
-            className={`flex items-center justify-between pb-2 sm:pb-2.5 mb-2.5 sm:mb-5 border-b text-[9px] sm:text-[10px] font-semibold tracking-[0.14em] uppercase ${
-              isDark ? 'border-[#2A2B36] text-[#9A9AA6]' : 'border-[#ECECF2] text-[#8A8692]'
-            }`}
-          >
-            <span className="truncate">{isRightPage ? currentChapter.title : bookTitle}</span>
+          <div className="flex items-center justify-between pb-2.5 mb-5 border-b border-[#E6DFD1] text-[10px] font-semibold tracking-[0.14em] uppercase text-[#8B887F]">
+            <span>{isRightPage ? currentChapter.title : bookTitle}</span>
           </div>
 
           {/* Optional chapter title on first page */}
           {isChapterStart && (
-            <div className="mb-3 sm:mb-5">
-              <p
-                className={`text-[9px] sm:text-[10px] font-bold tracking-[0.16em] uppercase mb-1 sm:mb-1.5 ${
-                  isDark ? 'text-[#9A9AA6]' : 'text-[#64606E]'
-                }`}
-              >
+            <div className="mb-5">
+              <p className="text-[10px] font-bold tracking-[0.16em] uppercase text-[#6E6D67] mb-1.5">
                 CHAPTER 01
               </p>
               <h3
-                className={`${isSpread ? 'text-sm sm:text-2xl' : 'text-xl sm:text-2xl'} font-normal leading-tight ${
-                  isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
-                }`}
+                className="text-xl sm:text-2xl font-normal text-[#1E201D] leading-tight"
                 style={{ fontFamily: FONT_FAMILIES.serif }}
               >
                 {currentChapter.title}
@@ -709,26 +651,19 @@ export default function ReaderView({
 
           {/* Body prose */}
           <div
-            className={`space-y-2.5 sm:space-y-4 select-text ${
-              isDark ? 'text-[#E5E7EB]' : 'text-[#141416]'
-            }`}
+            className="space-y-4 text-[#232521] select-text"
             style={{
               fontFamily: FONT_FAMILIES[fontKey] || FONT_FAMILIES.serif,
-              fontSize: isSpread ? `clamp(10px, 2.6vw, ${scaledFontSize}px)` : `${scaledFontSize}px`,
+              fontSize: `${fontSize}px`,
               lineHeight,
             }}
           >
             {(pageParagraphs || []).map((para, pIdx) => {
               const showHighlight = isRightPage && pIdx === 0 && highlightedText;
-              const focusParaClass = focusMode
-                ? isDark
-                  ? 'rounded-lg px-2 py-1 -mx-2 transition-colors hover:bg-[#4B3AE8]/15'
-                  : 'rounded-lg px-2 py-1 -mx-2 transition-colors hover:bg-[#EFEBFD]/55'
-                : '';
               if (showHighlight) {
                 const rest = String(para).slice(highlightedText.length);
                 return (
-                  <div key={pIdx} className={`relative group ${focusParaClass}`}>
+                  <div key={pIdx} className="relative group">
                     <p>
                       <mark
                         onClick={() =>
@@ -737,11 +672,7 @@ export default function ReaderView({
                             highlightedText
                           )
                         }
-                        className={`rounded px-1 py-0.5 cursor-pointer transition-colors ${
-                          isDark
-                            ? 'bg-[#2C2559] text-[#F3F4F6] hover:bg-[#3A3173]'
-                            : 'bg-[#EFEBFD] text-[#141416] hover:bg-[#E2DCFB]'
-                        }`}
+                        className="bg-[#E4EAD9] text-[#1E201D] rounded px-1 py-0.5 cursor-pointer hover:bg-[#D8E2C8] transition-colors"
                       >
                         {highlightedText}
                       </mark>
@@ -756,28 +687,20 @@ export default function ReaderView({
                         )
                       }
                       title="Ask Reading assistant about this passage"
-                      className="hidden sm:flex items-center justify-center w-7 h-7 rounded-full bg-[#EFEBFD] hover:bg-[#4B3AE8] text-[#4B3AE8] hover:text-white border border-[#DCD5FA] shadow-xs absolute -right-7 top-0.5 transition-colors cursor-pointer"
+                      className="hidden sm:flex items-center justify-center w-7 h-7 rounded-full bg-[#E6ECE0] hover:bg-[#425135] text-[#3A4A2D] hover:text-white border border-[#D4DEC6] shadow-xs absolute -right-7 top-0.5 transition-colors cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 );
               }
-              return (
-                <p key={pIdx} className={focusParaClass}>
-                  {para}
-                </p>
-              );
+              return <p key={pIdx}>{para}</p>;
             })}
           </div>
         </div>
 
         {/* Page number footer */}
-        <div
-          className={`pt-5 text-center text-[11px] font-medium tabular-nums ${
-            isDark ? 'text-[#9A9AA6]' : 'text-[#8A8692]'
-          }`}
-        >
+        <div className="pt-5 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
           {pageNum}
         </div>
       </div>
@@ -787,49 +710,35 @@ export default function ReaderView({
   return (
     <div
       ref={containerRef}
-      className={`min-h-screen w-full flex flex-col overflow-x-clip transition-colors ${
-        isDark ? 'bg-[#0F1014] text-[#E8E8EE]' : 'bg-[#F7F8FA] text-[#141416]'
-      }`}
+      className="min-h-screen w-full flex flex-col bg-[#EFECE6] text-[#1E201D] overflow-x-hidden"
     >
       {/* ── A. TOP NAVIGATION HEADER ─────────────────────────────────────── */}
-      <header
-        className={`sticky top-0 z-40 h-14 sm:h-[68px] backdrop-blur-sm border-b px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 transition-colors ${
-          isDark ? 'bg-[#16171D]/95 border-[#262730]' : 'bg-white/95 border-[#E5E5EA]'
-        }`}
-      >
+      <header className="sticky top-0 z-40 h-[68px] bg-[#FCFBF9]/95 backdrop-blur-sm border-b border-[#E8E4DC] px-4 sm:px-6 flex items-center justify-between gap-4">
         {/* Left: Brand mark + My library */}
-        <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <button
             type="button"
             onClick={onBack}
             className="inline-flex items-center gap-2.5 group cursor-pointer"
             title="Return to Library"
           >
-            <span
-              className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-xs transition-colors ${
-                isDark ? 'bg-[#4B3AE8] text-white' : 'bg-[#141416] text-white group-hover:bg-[#27272D]'
-              }`}
-            >
+            <span className="w-8 h-8 rounded-lg bg-[#3A4A2D] text-[#FAF5EA] flex items-center justify-center shadow-xs group-hover:bg-[#425135] transition-colors">
               <BookOpen className="w-4 h-4" />
             </span>
             <span
-              className={`text-lg font-bold tracking-tight hidden sm:inline ${
-                isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
-              }`}
+              className="text-lg font-bold tracking-tight text-[#1E201D] hidden sm:inline"
               style={{ fontFamily: FONT_FAMILIES.serif }}
             >
               NeuroReader
             </span>
           </button>
 
-          <span className={`h-5 w-px hidden sm:block ${isDark ? 'bg-[#262730]' : 'bg-[#E5E5EA]'}`} />
+          <span className="h-5 w-px bg-[#E5E1D8] hidden sm:block" />
 
           <button
             type="button"
             onClick={onBack}
-            className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
-              isDark ? 'text-[#9A9AA6] hover:text-white' : 'text-[#64606E] hover:text-[#141416]'
-            }`}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#6E6D67] hover:text-[#1E201D] transition-colors whitespace-nowrap cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>My library</span>
@@ -839,27 +748,25 @@ export default function ReaderView({
         {/* Center: Book Title & Author */}
         <div className="hidden md:flex flex-col items-center min-w-0 max-w-md text-center">
           <span
-            className={`text-sm font-semibold truncate max-w-full ${
-              isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
-            }`}
+            className="text-sm font-semibold text-[#1E201D] truncate max-w-full"
             style={{ fontFamily: FONT_FAMILIES.serif }}
           >
             {bookTitle}
           </span>
-          <span className="text-[11px] text-[#8A8692] truncate max-w-full">{bookAuthor}</span>
+          <span className="text-[11px] text-[#8B887F] truncate max-w-full">{bookAuthor}</span>
         </div>
 
         {/* Right: Progress + Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           {/* Compact header progress */}
           <div className="hidden sm:flex items-center gap-2 mr-1">
-            <div className="w-16 h-1 rounded-full bg-[#ECECF2] overflow-hidden">
+            <div className="w-16 h-1 rounded-full bg-[#E5E1D8] overflow-hidden">
               <div
-                className="h-full bg-[#4B3AE8] rounded-full transition-all duration-300"
+                className="h-full bg-[#3A4A2D] rounded-full transition-all duration-300"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
-            <span className="text-[11px] font-semibold text-[#64606E] tabular-nums w-8">
+            <span className="text-[11px] font-semibold text-[#6E6D67] tabular-nums w-8">
               {progressPct}%
             </span>
           </div>
@@ -870,26 +777,11 @@ export default function ReaderView({
             title={isBookmarked ? 'Remove bookmark' : 'Bookmark this spread'}
             className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
               isBookmarked
-                ? 'bg-[#EFEBFD] text-[#4B3AE8]'
-                : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
+                ? 'bg-[#E4EAD9] text-[#3A4A2D]'
+                : 'text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D]'
             }`}
           >
-            <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-[#4B3AE8]' : ''}`} />
-          </button>
-
-          {/* Dark mode toggle */}
-          <button
-            type="button"
-            onClick={toggleDarkMode}
-            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-              isDark
-                ? 'bg-[#252632] text-[#FBBF24] hover:bg-[#2E3040]'
-                : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
-            }`}
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-[#3A4A2D]' : ''}`} />
           </button>
 
           {/* Aa Typography popover */}
@@ -900,10 +792,8 @@ export default function ReaderView({
               title="Typography settings"
               className={`h-8 px-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
                 isTypographyOpen
-                  ? 'bg-[#EFEBFD] border-[#CFC7F8] text-[#4B3AE8]'
-                  : isDark
-                  ? 'bg-[#1E2028] border-[#2D2F3B] text-[#E8E8EE] hover:bg-[#262833]'
-                  : 'bg-white border-[#E5E5EA] text-[#141416] hover:bg-[#F7F7FA]'
+                  ? 'bg-[#E4EAD9] border-[#C9D5B9] text-[#3A4A2D]'
+                  : 'bg-white border-[#E5E1D8] text-[#1E201D] hover:bg-[#F6F4EF]'
               }`}
               style={{ fontFamily: FONT_FAMILIES.serif }}
             >
@@ -911,19 +801,15 @@ export default function ReaderView({
             </button>
 
             {isTypographyOpen && (
-              <div
-                className={`absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border shadow-xl p-4 space-y-3 z-50 ${
-                  isDark ? 'bg-[#181920] border-[#2A2B36] text-[#E8E8EE]' : 'bg-white border-[#E5E5EA] text-[#141416]'
-                }`}
-              >
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#FCFBF9] border border-[#E5E1D8] shadow-xl p-4 space-y-3 z-50">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#64606E]">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#6E6D67]">
                     Typography
                   </span>
                   <button
                     type="button"
                     onClick={() => setIsTypographyOpen(false)}
-                    className="text-[#8A8692] hover:text-[#141416]"
+                    className="text-[#8B887F] hover:text-[#1E201D]"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -931,7 +817,7 @@ export default function ReaderView({
 
                 <div>
                   <div className="flex justify-between text-xs mb-1">
-                    <span className="text-[#64606E]">Font size</span>
+                    <span className="text-[#6E6D67]">Font size</span>
                     <span className="font-semibold tabular-nums">{fontSize}px</span>
                   </div>
                   <input
@@ -940,13 +826,13 @@ export default function ReaderView({
                     max="22"
                     value={fontSize}
                     onChange={(e) => setFontSize(Number(e.target.value))}
-                    className="w-full accent-[#4B3AE8]"
+                    className="w-full accent-[#3A4A2D]"
                   />
                 </div>
 
                 <div>
                   <div className="flex justify-between text-xs mb-1">
-                    <span className="text-[#64606E]">Line spacing</span>
+                    <span className="text-[#6E6D67]">Line spacing</span>
                     <span className="font-semibold tabular-nums">{lineHeight.toFixed(2)}</span>
                   </div>
                   <input
@@ -956,12 +842,12 @@ export default function ReaderView({
                     step="0.05"
                     value={lineHeight}
                     onChange={(e) => setLineHeight(Number(e.target.value))}
-                    className="w-full accent-[#4B3AE8]"
+                    className="w-full accent-[#3A4A2D]"
                   />
                 </div>
 
                 <div>
-                  <p className="text-xs text-[#64606E] mb-1.5">Typeface</p>
+                  <p className="text-xs text-[#6E6D67] mb-1.5">Typeface</p>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[
                       { id: 'serif', label: 'Serif' },
@@ -975,8 +861,8 @@ export default function ReaderView({
                         onClick={() => setFontKey(f.id)}
                         className={`py-1.5 px-2 rounded-lg text-xs font-semibold border transition-colors ${
                           fontKey === f.id
-                            ? 'bg-[#EFEBFD] border-[#CFC7F8] text-[#4B3AE8]'
-                            : 'bg-white border-[#E5E5EA] text-[#52525B] hover:bg-[#F7F7FA]'
+                            ? 'bg-[#E4EAD9] border-[#BFCFB0] text-[#3A4A2D]'
+                            : 'bg-white border-[#E5E1D8] text-[#52524D] hover:bg-[#F6F4EF]'
                         }`}
                       >
                         {f.label}
@@ -992,7 +878,7 @@ export default function ReaderView({
             type="button"
             onClick={toggleFullscreen}
             title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-            className="hidden sm:flex w-8 h-8 rounded-lg items-center justify-center text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416] transition-colors cursor-pointer"
+            className="hidden sm:flex w-8 h-8 rounded-lg items-center justify-center text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D] transition-colors cursor-pointer"
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
@@ -1001,7 +887,7 @@ export default function ReaderView({
             type="button"
             onClick={onOpenProfile}
             title="Account"
-            className="w-8 h-8 rounded-full bg-[#EFEBFD] border border-[#DCD5FA] text-[#4B3AE8] flex items-center justify-center hover:bg-[#E4DDFB] transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-[#E4EAD9] border border-[#CFD9C1] text-[#3A4A2D] flex items-center justify-center hover:bg-[#D8E2C8] transition-colors cursor-pointer"
           >
             <User className="w-4 h-4" />
           </button>
@@ -1009,22 +895,12 @@ export default function ReaderView({
       </header>
 
       {/* Mobile View Switcher (Reader vs Assistant) */}
-      <div
-        className={`${isCompact ? 'flex' : 'flex lg:hidden'} border-b px-3 sm:px-4 py-2 gap-2 ${
-          isDark ? 'bg-[#16171D] border-[#262730]' : 'bg-white border-[#E5E5EA]'
-        }`}
-      >
+      <div className={`${isCompact ? 'flex' : 'flex lg:hidden'} bg-[#FCFBF9] border-b border-[#E8E4DC] px-4 py-2 gap-2`}>
         <button
           type="button"
           onClick={() => setMobilePane('reader')}
           className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-            mobilePane === 'reader'
-              ? isDark
-                ? 'bg-[#4B3AE8] text-white'
-                : 'bg-[#141416] text-white'
-              : isDark
-              ? 'text-[#9A9AA6] hover:bg-[#22232D]'
-              : 'text-[#64606E] hover:bg-[#F7F7FA]'
+            mobilePane === 'reader' ? 'bg-[#E4EAD9] text-[#3A4A2D]' : 'text-[#6E6D67]'
           }`}
         >
           Reader
@@ -1032,48 +908,41 @@ export default function ReaderView({
         <button
           type="button"
           onClick={() => setMobilePane('assistant')}
-          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center transition-colors ${
-            mobilePane === 'assistant'
-              ? isDark
-                ? 'bg-[#4B3AE8] text-white'
-                : 'bg-[#141416] text-white'
-              : isDark
-              ? 'text-[#9A9AA6] hover:bg-[#22232D]'
-              : 'text-[#64606E] hover:bg-[#F7F7FA]'
+          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+            mobilePane === 'assistant' ? 'bg-[#E4EAD9] text-[#3A4A2D]' : 'text-[#6E6D67]'
           }`}
         >
+          <Sparkles className="w-3.5 h-3.5" />
           <span>Reading assistant</span>
         </button>
       </div>
 
       {/* ── B. MAIN WORKSPACE: LEFT READER PANE + RIGHT ASSISTANT SIDEBAR ── */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-[calc(100vh-56px)] sm:min-h-[calc(100vh-68px)]">
+      <div className="flex-1 flex flex-col lg:flex-row min-h-[calc(100vh-68px)]">
         {/* LEFT READER PANE (~72% on desktop) */}
         <main
           onMouseUp={handleReaderMouseUp}
           className={`${
             mobilePane === 'reader' ? 'flex' : 'hidden'
-          } ${isCompact ? '' : 'lg:flex'} flex-1 flex-col justify-between px-3 sm:px-6 lg:px-10 pt-4 sm:pt-7 pb-0 min-w-0 relative lg:h-[calc(100vh-68px)] lg:overflow-y-auto book-viewer-scroll`}
+          } ${isCompact ? '' : 'lg:flex'} flex-1 flex-col justify-between px-4 sm:px-8 lg:px-10 py-6 sm:py-7 min-w-0 relative`}
         >
           {/* Chapter Header Strip */}
-          <div className="flex items-start justify-between gap-3 sm:gap-4 max-w-[980px] w-full mx-auto mb-4 sm:mb-5">
+          <div className="flex items-start justify-between gap-4 max-w-[980px] w-full mx-auto mb-5">
             <div className="min-w-0">
-              <p className="text-[10.5px] font-bold tracking-[0.16em] uppercase text-[#8A8692] mb-1">
+              <p className="text-[10.5px] font-bold tracking-[0.16em] uppercase text-[#8B887F] mb-1">
                 CHAPTER {String(currentChapter.number).padStart(2, '0')} /{' '}
                 {String(totalSpreads).padStart(2, '0')}
               </p>
               <h1
-                className={`text-xl sm:text-[28px] lg:text-[32px] font-normal leading-tight tracking-tight truncate ${
-                  isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
-                }`}
+                className="text-2xl sm:text-[32px] font-normal text-[#1E201D] leading-tight tracking-tight truncate"
                 style={{ fontFamily: FONT_FAMILIES.serif }}
               >
                 {currentChapter.title}
               </h1>
-              <p className={`text-xs mt-1 ${isDark ? 'text-[#9A9AA6]' : 'text-[#64606E]'}`}>
+              <p className="text-xs text-[#6E6D67] mt-1">
                 {bookTitle} ·{' '}
                 {isRealPdfMode
-                  ? `${totalPagesCount} page${totalPagesCount === 1 ? '' : 's'}`
+                  ? `${totalPagesCount} page${totalPagesCount === 1 ? '' : 's'} · Real PDF`
                   : doc?.readTime || `${Math.max(5, Math.round(totalPagesCount * 1.5))} min read`}
               </p>
             </div>
@@ -1081,13 +950,9 @@ export default function ReaderView({
             <button
               type="button"
               onClick={() => setIsContentsOpen(true)}
-              className={`inline-flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-2xs transition-colors flex-shrink-0 cursor-pointer ${
-                isDark
-                  ? 'bg-[#181920] hover:bg-[#22242E] border-[#2A2B36] text-[#E8E8EE]'
-                  : 'bg-white hover:bg-[#F7F7FA] border-[#E5E5EA] text-[#141416]'
-              }`}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#FCFBF9] hover:bg-white border border-[#E5E1D8] text-xs font-semibold text-[#1E201D] shadow-2xs transition-colors flex-shrink-0 cursor-pointer"
             >
-              <List className={`w-3.5 h-3.5 ${isDark ? 'text-[#9A9AA6]' : 'text-[#64606E]'}`} />
+              <List className="w-3.5 h-3.5 text-[#6E6D67]" />
               <span>Contents</span>
             </button>
           </div>
@@ -1101,13 +966,13 @@ export default function ReaderView({
                 disabled={!canGoPrev}
                 onClick={goPrev}
                 aria-label="Previous spread"
-                className="hidden sm:flex absolute left-0 xl:-left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white border border-[#E5E5EA] shadow-md items-center justify-center text-[#141416] hover:bg-[#F7F7FA] disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+                className="hidden sm:flex absolute left-0 xl:-left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#FCFBF9] border border-[#E5E1D8] shadow-md items-center justify-center text-[#1E201D] hover:bg-white disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
             )}
 
-            {/* Clean White Book Container */}
+            {/* Layered Parchment Book Container */}
             <div
               className={`w-full max-w-[920px] ${
                 isTurning === 'next'
@@ -1116,41 +981,40 @@ export default function ReaderView({
                   ? 'book-flip-prev'
                   : ''
               }`}
+              style={!isRealPdfMode ? { transform: `scale(${zoom / 100})`, transformOrigin: 'top center' } : undefined}
             >
               {pdfLoading ? (
-                <div className="rounded-xl bg-white border border-[#E5E5EA] shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[360px] sm:min-h-[520px] flex flex-col items-center justify-center gap-3 p-8 sm:p-10">
-                  <Loader2 className="w-7 h-7 animate-spin text-[#4B3AE8]" />
-                  <p className="text-sm font-semibold text-[#141416]">Loading PDF document...</p>
-                  <p className="text-xs text-[#8A8692]">Preparing crisp page rendering from secure storage</p>
+                <div className="rounded-xl bg-[#FAF5EA] border border-[#DDD3C0] shadow-[0_22px_50px_rgba(45,38,24,0.12)] min-h-[520px] flex flex-col items-center justify-center gap-3 p-10">
+                  <Loader2 className="w-7 h-7 animate-spin text-[#425135]" />
+                  <p className="text-sm font-semibold text-[#1E201D]">Loading PDF document...</p>
+                  <p className="text-xs text-[#8B887F]">Preparing crisp page rendering from secure storage</p>
                 </div>
               ) : pdfError ? (
-                <div className="rounded-xl bg-white border border-[#E5E5EA] shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[340px] sm:min-h-[420px] flex flex-col items-center justify-center gap-3 p-8 sm:p-10 text-center">
+                <div className="rounded-xl bg-[#FAF5EA] border border-[#DDD3C0] shadow-[0_22px_50px_rgba(45,38,24,0.12)] min-h-[420px] flex flex-col items-center justify-center gap-3 p-10 text-center">
                   <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
                     <AlertCircle className="w-5 h-5" />
                   </div>
-                  <p className="text-sm font-bold text-[#141416]">Could not open PDF</p>
-                  <p className="text-xs text-[#64606E] max-w-sm">{pdfError}</p>
+                  <p className="text-sm font-bold text-[#1E201D]">Could not open PDF</p>
+                  <p className="text-xs text-[#6E6D67] max-w-sm">{pdfError}</p>
                   <button
                     type="button"
                     onClick={onBack}
-                    className="mt-2 px-4 py-2 rounded-full bg-[#141416] hover:bg-[#27272D] text-white text-xs font-semibold cursor-pointer"
+                    className="mt-2 px-4 py-2 rounded-full bg-[#425135] hover:bg-[#344229] text-white text-xs font-semibold cursor-pointer"
                   >
                     Return to Library
                   </button>
                 </div>
               ) : viewMode === 'list' ? (
-                <div className="space-y-4">
+                <div className="space-y-4 max-h-[680px] overflow-y-auto pr-1">
                   {Array.from({ length: totalPagesCount }, (_, idx) => {
                     const pNum = idx + 1;
                     return (
                       <div
                         key={pNum}
-                        className={`rounded-xl border shadow-sm overflow-hidden ${
-                          isDark ? 'bg-[#181920] border-[#2A2B36]' : 'bg-white border-[#E5E5EA]'
-                        }`}
+                        className="rounded-xl bg-[#FAF5EA] border border-[#E2D8C6] shadow-sm overflow-hidden"
                       >
                         {isRealPdfMode ? (
-                          <div className="p-2.5 sm:p-5">
+                          <div className="p-3 sm:p-5">
                             <PdfPageCanvas
                               pdfDoc={pdfDoc}
                               pageNumber={pNum}
@@ -1165,11 +1029,10 @@ export default function ReaderView({
                                   ? RENDER_PRIORITY.NEARBY
                                   : RENDER_PRIORITY.BACKGROUND
                               }
-                              darkMode={isDark}
                               onPageText={handlePageText}
                               onPageRendered={handlePageRendered}
                             />
-                            <div className="pt-3 text-center text-[11px] font-medium text-[#8A8692] tabular-nums">
+                            <div className="pt-3 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
                               {pNum}
                             </div>
                           </div>
@@ -1181,23 +1044,18 @@ export default function ReaderView({
                   })}
                 </div>
               ) : viewMode === 'single' ? (
-                <div
-                  className={`mx-auto max-w-[680px] rounded-xl border shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[360px] sm:min-h-[520px] overflow-hidden ${
-                    isDark ? 'bg-[#181920] border-[#2A2B36]' : 'bg-white border-[#E5E5EA]'
-                  }`}
-                >
+                <div className="mx-auto max-w-[680px] rounded-xl bg-[#FAF5EA] border border-[#DED4C0] shadow-[0_18px_40px_rgba(45,38,24,0.12)] min-h-[520px] overflow-hidden">
                   {isRealPdfMode ? (
-                    <div className="p-2.5 sm:p-5">
+                    <div className="p-3 sm:p-5">
                       <PdfPageCanvas
                         pdfDoc={pdfDoc}
                         pageNumber={singlePageIndex + 1}
                         zoom={zoom}
                         priority={RENDER_PRIORITY.VISIBLE}
-                        darkMode={isDark}
                         onPageText={handlePageText}
                         onPageRendered={handlePageRendered}
                       />
-                      <div className="pt-3 text-center text-[11px] font-medium text-[#8A8692] tabular-nums">
+                      <div className="pt-3 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
                         {singlePageIndex + 1}
                       </div>
                     </div>
@@ -1210,45 +1068,28 @@ export default function ReaderView({
                   )}
                 </div>
               ) : (
-                /* Default: Two-page Book Spread */
+                /* Default: Two-page Book Spread with layered paper edges */
                 <div className="relative">
+                  {/* Subtle layered paper stack under book */}
                   <div
                     aria-hidden="true"
-                    className={`hidden sm:block absolute inset-x-1.5 -bottom-1.5 h-4 rounded-b-xl border ${
-                      isDark ? 'bg-[#1D1F28] border-[#2A2B36]' : 'bg-[#ECECF2] border-[#E0E0E8]'
-                    }`}
+                    className="absolute inset-x-1.5 -bottom-1.5 h-4 rounded-b-xl bg-[#D5C9B4] border border-[#C3B59E]"
                   />
                   <div
                     aria-hidden="true"
-                    className={`hidden sm:block absolute inset-x-3 -bottom-3 h-4 rounded-b-xl ${
-                      isDark ? 'bg-[#15161D]' : 'bg-[#E2E2EA]/70'
-                    }`}
+                    className="absolute inset-x-3 -bottom-3 h-4 rounded-b-xl bg-[#C6B8A0]/70"
                   />
 
-                  <div
-                    className={`relative grid grid-cols-2 rounded-xl overflow-hidden border shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[260px] sm:min-h-[480px] lg:min-h-[540px] ${
-                      isDark ? 'bg-[#181920] border-[#2A2B36]' : 'bg-white border-[#E5E5EA]'
-                    }`}
-                  >
+                  <div className="relative grid grid-cols-1 md:grid-cols-2 rounded-xl overflow-hidden bg-[#FAF5EA] border border-[#DDD3C0] shadow-[0_22px_50px_rgba(45,38,24,0.14)] min-h-[500px] sm:min-h-[540px]">
                     {/* Center spine shading */}
                     <div
                       aria-hidden="true"
-                      className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-4 sm:w-10 z-10 bg-gradient-to-r from-transparent ${
-                        isDark ? 'via-black/35' : 'via-[#141416]/[0.04]'
-                      } to-transparent`}
+                      className="hidden md:block pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-10 z-10 bg-gradient-to-r from-transparent via-[#1E1A12]/[0.07] to-transparent"
                     />
-                    <div
-                      className={`border-r flex flex-col justify-between min-w-0 ${
-                        isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
-                      }`}
-                    >
+                    <div className="border-b md:border-b-0 md:border-r border-[#E6DCCB] flex flex-col justify-between">
                       {isRealPdfMode ? (
-                        <div className="flex flex-col justify-between h-full px-1.5 sm:px-5 py-2.5 sm:py-5">
-                          <div
-                            className={`pb-1.5 sm:pb-2 mb-2 sm:mb-3 border-b text-[9px] sm:text-[10px] font-semibold tracking-[0.14em] uppercase truncate ${
-                              isDark ? 'border-[#2A2B36] text-[#9A9AA6]' : 'border-[#ECECF2] text-[#8A8692]'
-                            }`}
-                          >
+                        <div className="flex flex-col justify-between h-full px-3 sm:px-5 py-4 sm:py-5">
+                          <div className="pb-2 mb-3 border-b border-[#E6DFD1] text-[10px] font-semibold tracking-[0.14em] uppercase text-[#8B887F] truncate">
                             {bookTitle}
                           </div>
                           <PdfPageCanvas
@@ -1256,11 +1097,10 @@ export default function ReaderView({
                             pageNumber={leftPageNum}
                             zoom={zoom}
                             priority={RENDER_PRIORITY.VISIBLE}
-                            darkMode={isDark}
                             onPageText={handlePageText}
                             onPageRendered={handlePageRendered}
                           />
-                          <div className="pt-2 sm:pt-3 text-center text-[10px] sm:text-[11px] font-medium text-[#8A8692] tabular-nums">
+                          <div className="pt-3 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
                             {leftPageNum}
                           </div>
                         </div>
@@ -1268,19 +1108,11 @@ export default function ReaderView({
                         renderPageContent(fallbackPages[spreadIndex * 2], leftPageNum, false)
                       )}
                     </div>
-                    <div
-                      className={`flex flex-col justify-between min-w-0 ${
-                        isDark ? 'bg-[#181920]' : 'bg-white'
-                      }`}
-                    >
+                    <div className="bg-[#F9F4E8] flex flex-col justify-between">
                       {isRealPdfMode ? (
                         spreadIndex * 2 + 2 <= totalPagesCount ? (
-                          <div className="flex flex-col justify-between h-full px-1.5 sm:px-5 py-2.5 sm:py-5 relative">
-                            <div
-                              className={`pb-1.5 sm:pb-2 mb-2 sm:mb-3 border-b text-[9px] sm:text-[10px] font-semibold tracking-[0.14em] uppercase truncate ${
-                                isDark ? 'border-[#2A2B36] text-[#9A9AA6]' : 'border-[#ECECF2] text-[#8A8692]'
-                              }`}
-                            >
+                          <div className="flex flex-col justify-between h-full px-3 sm:px-5 py-4 sm:py-5 relative">
+                            <div className="pb-2 mb-3 border-b border-[#E6DFD1] text-[10px] font-semibold tracking-[0.14em] uppercase text-[#8B887F] truncate">
                               {currentChapter.title}
                             </div>
                             <PdfPageCanvas
@@ -1288,16 +1120,16 @@ export default function ReaderView({
                               pageNumber={rightPageNum}
                               zoom={zoom}
                               priority={RENDER_PRIORITY.VISIBLE}
-                              darkMode={isDark}
                               onPageText={handlePageText}
                               onPageRendered={handlePageRendered}
+                              className="bg-[#F9F4E8]"
                             />
-                            <div className="pt-2 sm:pt-3 text-center text-[10px] sm:text-[11px] font-medium text-[#8A8692] tabular-nums">
+                            <div className="pt-3 text-center text-[11px] font-medium text-[#8B887F] tabular-nums">
                               {rightPageNum}
                             </div>
                           </div>
                         ) : (
-                          <div className="flex-1 flex items-center justify-center p-4 sm:p-10 text-xs text-[#8A8692] italic">
+                          <div className="flex-1 flex items-center justify-center p-10 text-xs text-[#8B887F] italic">
                             End of document
                           </div>
                         )
@@ -1310,14 +1142,14 @@ export default function ReaderView({
               )}
             </div>
 
-            {/* Floating Right Page-Turn Button */}
+            {/* Floating Right Page-Turn Button (Solid Olive Green) */}
             {viewMode !== 'list' && (
               <button
                 type="button"
                 disabled={!canGoNext}
                 onClick={goNext}
                 aria-label="Next spread"
-                className="hidden sm:flex absolute right-0 xl:-right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#141416] hover:bg-[#27272D] text-white shadow-md items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+                className="hidden sm:flex absolute right-0 xl:-right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#425135] hover:bg-[#344229] text-white shadow-md items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -1325,109 +1157,47 @@ export default function ReaderView({
           </div>
 
           {/* Bottom Floating Control Pill + Reading Progress Bar */}
-          <div
-            className={`sticky bottom-0 z-30 max-w-[920px] w-full mx-auto pt-3 sm:pt-4 pb-2 mt-4 space-y-3 sm:space-y-4 backdrop-blur-sm border-t ${
-              isDark
-                ? 'bg-[#0F1014]/95 border-[#262730]/80'
-                : 'bg-[#F7F8FA]/95 border-[#E5E5EA]/70'
-            }`}
-          >
+          <div className="max-w-[920px] w-full mx-auto pt-6 space-y-5">
             {/* Control Pill */}
             <div className="flex justify-center">
-              <div
-                className={`inline-flex flex-wrap items-center justify-center gap-1 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-2xl border shadow-sm text-xs max-w-full ${
-                  isDark
-                    ? 'bg-[#181920] border-[#2A2B36] text-[#C4C4CE]'
-                    : 'bg-white border-[#E5E5EA] text-[#52525B]'
-                }`}
-              >
-                {/* Mobile Prev/Next buttons */}
-                {viewMode !== 'list' && (
-                  <div
-                    className={`flex sm:hidden items-center gap-1 pr-2 border-r ${
-                      isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      disabled={!canGoPrev}
-                      onClick={goPrev}
-                      aria-label="Previous page"
-                      className={`p-1.5 rounded-lg border disabled:opacity-35 ${
-                        isDark ? 'border-[#2A2B36] text-[#E8E8EE]' : 'border-[#E5E5EA] text-[#141416]'
-                      }`}
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!canGoNext}
-                      onClick={goNext}
-                      aria-label="Next page"
-                      className={`p-1.5 rounded-lg disabled:opacity-35 ${
-                        isDark ? 'bg-[#4B3AE8] text-white' : 'bg-[#141416] text-white'
-                      }`}
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-
+              <div className="inline-flex flex-wrap items-center justify-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 rounded-2xl bg-[#FCFBF9] border border-[#E5E1D8] shadow-sm text-xs text-[#52524D]">
                 {/* Pagination */}
                 <form
-                  className={`inline-flex items-center gap-1.5 pr-2 sm:pr-3 border-r ${
-                    isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
-                  }`}
+                  className="inline-flex items-center gap-1.5 pr-2 sm:pr-3 border-r border-[#E8E4DC]"
                   onSubmit={(e) => {
                     e.preventDefault();
                     jumpToPage(pageInput);
                   }}
                 >
-                  <span className="text-[#8A8692]">Page</span>
+                  <span className="text-[#8B887F]">Page</span>
                   <input
                     type="text"
                     value={pageInput}
                     onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, ''))}
                     onBlur={() => jumpToPage(pageInput)}
-                    className={`w-9 text-center py-1 rounded-md border font-semibold tabular-nums focus:outline-none focus:border-[#4B3AE8] ${
-                      isDark
-                        ? 'border-[#2D2F3B] bg-[#1E2028] text-[#F3F4F6]'
-                        : 'border-[#E5E5EA] bg-white text-[#141416]'
-                    }`}
+                    className="w-9 text-center py-1 rounded-md border border-[#E5E1D8] bg-white text-[#1E201D] font-semibold tabular-nums focus:outline-none focus:border-[#3A4A2D]"
                   />
-                  <span className="text-[#8A8692] tabular-nums">/ {totalPagesCount}</span>
+                  <span className="text-[#8B887F] tabular-nums">/ {totalPagesCount}</span>
                 </form>
 
                 {/* Zoom Controls */}
-                <div
-                  className={`inline-flex items-center gap-1 sm:gap-1.5 px-1 sm:px-2 border-r ${
-                    isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
-                  }`}
-                >
+                <div className="inline-flex items-center gap-1.5 px-1 sm:px-2 border-r border-[#E8E4DC]">
                   <button
                     type="button"
                     onClick={() => setZoom((z) => Math.max(80, z - 10))}
                     aria-label="Zoom out"
-                    className={`p-1 rounded cursor-pointer ${
-                      isDark ? 'hover:bg-[#242632] text-[#C4C4CE]' : 'hover:bg-[#F7F7FA] text-[#52525B]'
-                    }`}
+                    className="p-1 rounded hover:bg-[#F3EFE7] text-[#52524D] cursor-pointer"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
-                  <span
-                    className={`w-10 text-center font-semibold tabular-nums ${
-                      isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
-                    }`}
-                  >
+                  <span className="w-10 text-center font-semibold text-[#1E201D] tabular-nums">
                     {zoom}%
                   </span>
                   <button
                     type="button"
                     onClick={() => setZoom((z) => Math.min(130, z + 10))}
                     aria-label="Zoom in"
-                    className={`p-1 rounded cursor-pointer ${
-                      isDark ? 'hover:bg-[#242632] text-[#C4C4CE]' : 'hover:bg-[#F7F7FA] text-[#52525B]'
-                    }`}
+                    className="p-1 rounded hover:bg-[#F3EFE7] text-[#52524D] cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -1437,7 +1207,7 @@ export default function ReaderView({
                 <div className="inline-flex items-center gap-1 pl-1">
                   {[
                     { id: 'single', label: 'Single page', icon: File },
-                    ...(!isSimulatedMobile ? [{ id: 'spread', label: 'Two-page spread', icon: Columns2, desktopOnly: true }] : []),
+                    { id: 'spread', label: 'Two-page spread', icon: Columns2 },
                     { id: 'list', label: 'Continuous view', icon: AlignJustify },
                   ].map((mode) => {
                     const Icon = mode.icon;
@@ -1448,16 +1218,10 @@ export default function ReaderView({
                         type="button"
                         onClick={() => setViewMode(mode.id)}
                         title={mode.label}
-                        className={`w-7 h-7 rounded-lg items-center justify-center transition-colors cursor-pointer ${
-                          mode.desktopOnly ? 'hidden sm:flex' : 'flex'
-                        } ${
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
                           active
-                            ? isDark
-                              ? 'bg-[#2C2559] text-[#A594FF]'
-                              : 'bg-[#EFEBFD] text-[#4B3AE8]'
-                            : isDark
-                            ? 'text-[#9A9AA6] hover:bg-[#242632] hover:text-white'
-                            : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
+                            ? 'bg-[#E4EAD9] text-[#3A4A2D]'
+                            : 'text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D]'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
@@ -1469,17 +1233,17 @@ export default function ReaderView({
             </div>
 
             {/* Bottom Reading Progress Bar */}
-            <div className="flex items-center gap-3 text-[11px] font-semibold text-[#8A8692]">
+            <div className="flex items-center gap-3 text-[11px] font-semibold text-[#8B887F]">
               <span className="tracking-[0.14em] uppercase whitespace-nowrap">
                 Reading progress
               </span>
-              <div className={`flex-1 h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-[#262730]' : 'bg-[#ECECF2]'}`}>
+              <div className="flex-1 h-1.5 rounded-full bg-[#DFDBD2] overflow-hidden">
                 <div
-                  className="h-full bg-[#4B3AE8] rounded-full transition-all duration-300"
+                  className="h-full bg-[#3A4A2D] rounded-full transition-all duration-300"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
-              <span className={`whitespace-nowrap tabular-nums ${isDark ? 'text-[#9A9AA6]' : 'text-[#64606E]'}`}>
+              <span className="whitespace-nowrap tabular-nums text-[#6E6D67]">
                 {progressPct}% complete
               </span>
             </div>
@@ -1490,29 +1254,33 @@ export default function ReaderView({
         <aside
           className={`${
             mobilePane === 'assistant' ? 'flex' : 'hidden'
-          } ${isCompact ? '' : 'lg:flex'} box-border w-full lg:w-[330px] xl:w-[360px] flex-shrink-0 flex-col min-w-0 overflow-hidden border-t lg:border-t-0 lg:border-l h-[calc(100dvh-102px)] lg:h-[calc(100vh-68px)] lg:sticky lg:top-[68px] ${
-            isDark ? 'bg-[#16171D] border-[#262730]' : 'bg-white border-[#E5E5EA]'
-          }`}
+          } ${isCompact ? '' : 'lg:flex'} w-full lg:w-[330px] xl:w-[360px] flex-shrink-0 flex-col min-w-0 overflow-hidden bg-[#FCFBF9] border-t lg:border-t-0 lg:border-l border-[#E8E4DC] h-[calc(100vh-68px)] lg:sticky lg:top-[68px]`}
         >
           {/* Assistant Header */}
-          <div className={`box-border min-w-0 px-6 pt-4 sm:pt-5 pb-3.5 border-b ${isDark ? 'border-[#262730]' : 'border-[#ECECF2]'}`}>
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <h2
-                className={`text-base font-bold leading-tight min-w-0 truncate ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'}`}
-                style={{ fontFamily: FONT_FAMILIES.serif }}
-              >
-                Reading assistant
-              </h2>
-              <div className="flex items-center gap-1 flex-shrink-0">
+          <div className="px-5 pt-5 pb-4 border-b border-[#EFECE6]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#E4EAD9] text-[#3A4A2D] flex items-center justify-center flex-shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2
+                    className="text-base font-bold text-[#1E201D] leading-tight"
+                    style={{ fontFamily: FONT_FAMILIES.serif }}
+                  >
+                    Reading assistant
+                  </h2>
+                  <p className="text-[11px] text-[#8B887F]">Your companion for this book</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   title="New conversation"
                   onClick={() => setMessages([])}
-                  className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                    isDark ? 'text-[#9A9AA6] hover:bg-[#22242E] hover:text-white' : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
-                  }`}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D] cursor-pointer"
                 >
-                  New
+                  <Plus className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
@@ -1529,48 +1297,50 @@ export default function ReaderView({
                       },
                     ])
                   }
-                  className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                    isDark ? 'text-[#9A9AA6] hover:bg-[#22242E] hover:text-white' : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
-                  }`}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[#6E6D67] hover:bg-[#F3EFE7] hover:text-[#1E201D] cursor-pointer"
                 >
-                  History
+                  <Clock className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Book/Spread Context */}
-            <p className={`mt-1.5 text-xs truncate ${isDark ? 'text-[#9A9AA6]' : 'text-[#64606E]'}`}>
-              {bookTitle}, {viewMode === 'single' ? `page ${activePageNum}` : `pages ${leftPageNum}–${rightPageNum}`}
-            </p>
+            {/* Book/Spread Context Pill */}
+            <div className="mt-3.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F6F4EF] border border-[#E5E1D8] text-[11px] font-medium text-[#52524D] max-w-full">
+              <BookOpen className="w-3.5 h-3.5 text-[#6E6D67] flex-shrink-0" />
+              <span className="truncate">
+                {bookTitle} · Pages {viewMode === 'single' ? activePageNum : `${leftPageNum}–${rightPageNum}`}
+              </span>
+            </div>
           </div>
 
           {/* Scrollable Quick Actions + Conversation */}
-          <div className="box-border flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-6 py-4 space-y-5">
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
             {/* Quick Actions 2x2 Grid */}
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-[#8A8692] mb-2.5">
+            <div>
+              <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B887F] mb-2.5">
                 Quick actions
               </p>
-              <div
-                className="grid gap-2 min-w-0"
-                style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
-              >
+              <div className="grid grid-cols-2 gap-2">
                 {[
                   {
                     title: 'Summarize',
+                    subtitle: 'Key ideas',
                     prompt: 'Summarize the key ideas on this spread.',
                   },
                   {
                     title: 'Explain passage',
+                    subtitle: 'Plain language',
                     prompt: 'Explain the highlighted passage in plain language.',
                     useQuote: true,
                   },
                   {
                     title: 'Ask a question',
+                    subtitle: 'Explore a theme',
                     prompt: 'What central theme is the author exploring here?',
                   },
                   {
                     title: 'Define a word',
+                    subtitle: 'In context',
                     prompt: 'Define the key phrasing in this context.',
                     useQuote: true,
                   },
@@ -1581,13 +1351,10 @@ export default function ReaderView({
                     onClick={() =>
                       sendAssistantMessage(action.prompt, action.useQuote ? highlightedText : '')
                     }
-                    className={`box-border min-w-0 text-left px-3 py-2.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer break-words ${
-                      isDark
-                        ? 'bg-[#1E2028] border-[#2D2F3B] text-[#E8E8EE] hover:border-[#6C5CE7] hover:text-[#A594FF]'
-                        : 'bg-white border-[#E5E5EA] text-[#141416] hover:border-[#4B3AE8] hover:text-[#4B3AE8]'
-                    }`}
+                    className="text-left p-3 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE4] border border-[#E5E1D8] transition-colors cursor-pointer"
                   >
-                    {action.title}
+                    <p className="text-xs font-semibold text-[#1E201D]">{action.title}</p>
+                    <p className="text-[10.5px] text-[#8B887F] mt-0.5">{action.subtitle}</p>
                   </button>
                 ))}
               </div>
@@ -1595,69 +1362,56 @@ export default function ReaderView({
 
             {/* Conversation */}
             <div className="space-y-3.5">
-              <p className="text-xs font-medium text-[#8A8692]">
-                Conversation
-              </p>
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B887F]">
+                <span>Conversation</span>
+                <span>This spread</span>
+              </div>
 
               {messages.length === 0 ? (
-                <div
-                  className={`p-4 rounded-xl border text-xs ${
-                    isDark
-                      ? 'bg-[#1E2028] border-[#2D2F3B] text-[#9A9AA6]'
-                      : 'bg-[#F7F8FA] border-[#E5E5EA] text-[#64606E]'
-                  }`}
-                >
+                <div className="p-4 rounded-xl bg-[#F6F4EF] border border-[#E5E1D8] text-xs text-[#6E6D67]">
                   Select text on the page or tap a quick action above to start a conversation.
                 </div>
               ) : (
                 messages.map((msg) => {
                   if (msg.role === 'user-quote') {
                     return (
-                      <div key={msg.id} className="space-y-3">
-                        <div className="space-y-1">
-                          <p
-                            className={`text-xs italic leading-relaxed ${
-                              isDark ? 'text-[#B5B5C2]' : 'text-[#52525B]'
-                            }`}
-                            style={{ fontFamily: FONT_FAMILIES.serif }}
-                          >
-                            &ldquo;{msg.excerpt}&rdquo;
-                          </p>
-                          <p className="text-[11px] text-[#8A8692]">Page {msg.page}</p>
+                      <div
+                        key={msg.id}
+                        className="rounded-2xl bg-[#F3EFE7] border border-[#E5E1D8] p-3.5 space-y-2"
+                      >
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] uppercase text-[#8B887F]">
+                          <Quote className="w-3 h-3" />
+                          <span>Selected passage · P. {msg.page}</span>
                         </div>
-                        {msg.prompt && (
-                          <div className="flex justify-end">
-                            <div
-                              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs font-medium ${
-                                isDark ? 'bg-[#27224E] text-[#F3F4F6]' : 'bg-[#EFEBFD] text-[#141416]'
-                              }`}
-                            >
-                              {msg.prompt}
-                            </div>
-                          </div>
-                        )}
+                        <p
+                          className="text-xs italic text-[#52524D] leading-relaxed"
+                          style={{ fontFamily: FONT_FAMILIES.serif }}
+                        >
+                          &ldquo;{msg.excerpt}&rdquo;
+                        </p>
+                        <p className="text-xs font-semibold text-[#1E201D]">{msg.prompt}</p>
                       </div>
                     );
                   }
                   if (msg.role === 'user') {
                     return (
-                      <div key={msg.id} className="flex justify-end">
-                        <div
-                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs font-medium ${
-                            isDark ? 'bg-[#27224E] text-[#F3F4F6]' : 'bg-[#EFEBFD] text-[#141416]'
-                          }`}
-                        >
-                          {msg.text}
-                        </div>
+                      <div
+                        key={msg.id}
+                        className="rounded-2xl bg-[#F3EFE7] border border-[#E5E1D8] p-3 text-xs font-semibold text-[#1E201D]"
+                      >
+                        {msg.text}
                       </div>
                     );
                   }
                   return (
-                    <div key={msg.id} className="space-y-2">
-                      <p className={`text-xs font-semibold ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'}`}>
-                        Assistant
-                      </p>
-                      <div className={`space-y-2 text-[12.5px] leading-relaxed ${isDark ? 'text-[#D4D4DC]' : 'text-[#3F3F46]'}`}>
+                    <div key={msg.id} className="space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-md bg-[#E4EAD9] text-[#3A4A2D] flex items-center justify-center">
+                          <Sparkles className="w-3 h-3" />
+                        </span>
+                        <span className="text-xs font-semibold text-[#1E201D]">NeuroReader AI</span>
+                      </div>
+                      <div className="space-y-2 text-[12.5px] leading-relaxed text-[#3E3F3B]">
                         {msg.body.map((line, i) => (
                           <p key={i}>{line}</p>
                         ))}
@@ -1665,11 +1419,10 @@ export default function ReaderView({
                       <button
                         type="button"
                         onClick={() => jumpToPage(msg.page)}
-                        className={`text-[11px] font-medium hover:underline cursor-pointer ${
-                          isDark ? 'text-[#A594FF]' : 'text-[#4B3AE8]'
-                        }`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E6ECE0] hover:bg-[#D8E2C8] text-[#3A4A2D] text-[11px] font-semibold transition-colors cursor-pointer"
                       >
-                        Page {msg.page}
+                        <FileText className="w-3 h-3" />
+                        <span>Page {msg.page}</span>
                       </button>
                     </div>
                   );
@@ -1680,11 +1433,9 @@ export default function ReaderView({
           </div>
 
           {/* Bottom Composer */}
-          <div className={`box-border min-w-0 px-6 py-3 sm:py-4 border-t space-y-2 ${isDark ? 'border-[#262730] bg-[#16171D]' : 'border-[#E5E5EA] bg-white'}`}>
+          <div className="p-4 border-t border-[#E8E4DC] bg-[#FCFBF9] space-y-2">
             <form
-              className={`box-border flex items-center gap-2 min-w-0 p-1.5 pl-3.5 rounded-2xl border focus-within:border-[#4B3AE8] transition-colors ${
-                isDark ? 'bg-[#1E2028] border-[#2D2F3B]' : 'bg-[#F7F8FA] border-[#E5E5EA]'
-              }`}
+              className="flex items-center gap-2 p-1.5 pl-3.5 rounded-2xl bg-white border border-[#E5E1D8] focus-within:border-[#3A4A2D] transition-colors"
               onSubmit={(e) => {
                 e.preventDefault();
                 sendAssistantMessage(chatInput);
@@ -1695,19 +1446,18 @@ export default function ReaderView({
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder="Ask anything about this book..."
-                className={`flex-1 text-xs placeholder-[#8A8692] bg-transparent focus:outline-none min-w-0 ${
-                  isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
-                }`}
+                className="flex-1 text-xs text-[#1E201D] placeholder-[#9B978E] bg-transparent focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!chatInput.trim()}
-                className="px-3.5 py-1.5 rounded-xl bg-[#4B3AE8] hover:bg-[#3D2DD4] disabled:opacity-40 text-white text-xs font-semibold transition-colors cursor-pointer flex-shrink-0"
+                aria-label="Send message"
+                className="w-8 h-8 rounded-xl bg-[#425135] hover:bg-[#344229] disabled:opacity-40 text-white flex items-center justify-center transition-colors cursor-pointer flex-shrink-0"
               >
-                Send
+                <ArrowUp className="w-4 h-4" />
               </button>
             </form>
-            <p className="text-[10px] text-center text-[#8A8692]">
+            <p className="text-[10px] text-center text-[#8B887F]">
               AI can make mistakes. Check important details in the book.
             </p>
           </div>
@@ -1717,7 +1467,7 @@ export default function ReaderView({
       {/* Floating Selected-Text AI Action Toolbar */}
       {selectionMenu && (
         <div
-          className="fixed z-50 -translate-x-1/2 -translate-y-full flex flex-wrap items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#141416] text-white shadow-2xl border border-[#2A2A32] max-w-[92vw]"
+          className="fixed z-50 -translate-x-1/2 -translate-y-full flex flex-wrap items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#1E201D] text-white shadow-2xl border border-[#3A4A2D]/60 max-w-[92vw]"
           style={{ left: selectionMenu.x, top: selectionMenu.y }}
         >
           {[
@@ -1736,7 +1486,7 @@ export default function ReaderView({
                 setSelectionMenu(null);
                 window.getSelection?.()?.removeAllRanges?.();
               }}
-              className="px-2.5 py-1 rounded-xl text-[11px] font-semibold hover:bg-[#4B3AE8] transition-colors whitespace-nowrap cursor-pointer"
+              className="px-2.5 py-1 rounded-xl text-[11px] font-semibold hover:bg-[#425135] transition-colors whitespace-nowrap cursor-pointer"
             >
               {item.label}
             </button>
@@ -1759,38 +1509,38 @@ export default function ReaderView({
           onClick={() => setIsContentsOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-3xl bg-white border border-[#E5E5EA] shadow-2xl p-6 space-y-5"
+            className="w-full max-w-md rounded-3xl bg-[#FCFBF9] border border-[#E5E1D8] shadow-2xl p-6 space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2
-                  className="text-xl font-bold text-[#141416]"
+                  className="text-xl font-bold text-[#1E201D]"
                   style={{ fontFamily: FONT_FAMILIES.serif }}
                 >
                   Contents &amp; pages
                 </h2>
-                <p className="text-xs text-[#8A8692] mt-0.5">
+                <p className="text-xs text-[#8B887F] mt-0.5">
                   {bookTitle} · {bookAuthor}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsContentsOpen(false)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[#64606E] hover:bg-[#F7F7FA] cursor-pointer"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6D67] hover:bg-[#F3EFE7] cursor-pointer"
                 aria-label="Close contents"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#F7F8FA] border border-[#E5E5EA]">
-              <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8A8692]">
+            <div className="p-4 rounded-2xl bg-[#F6F4EF] border border-[#E5E1D8]">
+              <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B887F]">
                 Chapter {String(currentChapter.number).padStart(2, '0')} /{' '}
                 {String(totalSpreads).padStart(2, '0')}
               </p>
               <p
-                className="text-base font-semibold text-[#141416] mt-1"
+                className="text-base font-semibold text-[#1E201D] mt-1"
                 style={{ fontFamily: FONT_FAMILIES.serif }}
               >
                 {currentChapter.title}
@@ -1798,7 +1548,7 @@ export default function ReaderView({
             </div>
 
             <div>
-              <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8A8692] mb-2.5">
+              <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B887F] mb-2.5">
                 Jump to a spread
               </p>
               <div className="flex flex-wrap gap-2">
@@ -1815,8 +1565,8 @@ export default function ReaderView({
                       }}
                       className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#EFEBFD] border-[#CFC7F8] text-[#4B3AE8]'
-                          : 'bg-white border-[#E5E5EA] text-[#52525B] hover:bg-[#F7F7FA]'
+                          ? 'bg-[#E4EAD9] border-[#C5D3B3] text-[#3A4A2D]'
+                          : 'bg-white border-[#E5E1D8] text-[#52524D] hover:bg-[#F6F4EF]'
                       }`}
                     >
                       {ch.left}–{ch.right}
@@ -1826,7 +1576,7 @@ export default function ReaderView({
                 <button
                   type="button"
                   onClick={() => setIsContentsOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#141416] hover:bg-[#27272D] text-white transition-colors ml-auto cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#425135] hover:bg-[#344229] text-white transition-colors ml-auto cursor-pointer"
                 >
                   Done
                 </button>

@@ -216,7 +216,7 @@ export default function PdfPageCanvas({
       ref={wrapperRef}
       data-pdf-page={pageNumber}
       className={`relative w-full min-h-[180px] sm:min-h-[380px] overflow-x-auto ${
-        darkMode ? 'bg-[#181920]' : 'bg-white'
+        darkMode ? 'bg-[#181920]' : 'bg-[#FAF5EA]'
       } ${className}`}
     >
       {rendering && (
@@ -225,12 +225,12 @@ export default function PdfPageCanvas({
           className={`absolute inset-3 sm:inset-4 rounded-lg animate-pulse bg-gradient-to-br ${
             darkMode
               ? 'from-[#22242E] via-[#1C1E26] to-[#282A36]'
-              : 'from-[#F3F4F6] via-[#FAFAFC] to-[#ECECF2]'
+              : 'from-[#EDE7DA] via-[#F7F2E8] to-[#E5DFD0]'
           }`}
         />
       )}
       {renderError ? (
-        <div className={`p-6 sm:p-8 text-center text-xs ${darkMode ? 'text-[#9A9AA6]' : 'text-[#64606E]'}`}>
+        <div className={`p-6 sm:p-8 text-center text-xs ${darkMode ? 'text-[#9A9AA6]' : 'text-[#6E6D67]'}`}>
           {renderError}
         </div>
       ) : (
