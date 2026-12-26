@@ -1,19 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
+import { pdfRenderQueue, RENDER_PRIORITY } from '../utils/pdfRenderQueue';
 
 /**
  * Renders a real PDF page from a loaded PDF.js document onto a high-DPI canvas (DPR max 2),
- * overlays a selectable PDF.js TextLayer for highlighting & floating AI actions,
- * supports lazy rendering via IntersectionObserver, and cancels in-flight renders.
+ * using a shared priority queue so Page 1 & Page 2 paint concurrently and immediately.
+ * Defers TextLayer & text extraction until after the visual canvas paints.
+ * Releases offscreen canvas memory when scrolled far away in continuous mode.
  */
 export default function PdfPageCanvas({
   pdfDoc,
   pageNumber,
   zoom = 100,
   lazy = false,
+  priority = RENDER_PRIORITY.VISIBLE,
   darkMode = false,
   className = '',
   onPageText,
+  onPageRendered,
 }) {
   const canvasRef = useRef(null);
   const textLayerRef = useRef(null);
@@ -23,7 +27,7 @@ export default function PdfPageCanvas({
   const [inView, setInView] = useState(!lazy);
   const [containerWidth, setContainerWidth] = useState(0);
 
-  // Lazy rendering observer for continuous scroll mode
+  // Lazy rendering observer for continuous scroll mode + memory release for distant pages
   useEffect(() => {
     if (!lazy) {
       setInView(true);
@@ -36,11 +40,17 @@ export default function PdfPageCanvas({
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setInView(true);
+        const visible = entries.some((e) => e.isIntersecting);
+        setInView(visible);
+        if (!visible && canvasRef.current) {
+          // Release GPU/canvas backing store for distant offscreen pages
+          canvasRef.current.width = 0;
+          canvasRef.current.height = 0;
+          if (textLayerRef.current) textLayerRef.current.innerHTML = '';
+          setRendering(true);
         }
       },
-      { rootMargin: '600px 0px' }
+      { rootMargin: '900px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -69,14 +79,21 @@ export default function PdfPageCanvas({
     let cancelled = false;
     let renderTask = null;
     let textLayerInstance = null;
+    let deferredTimer = null;
+    const jobKey = `${pdfDoc.fingerprints?.[0] || 'doc'}:p${pageNumber}:z${zoom}`;
+    const effectivePriority =
+      pageNumber <= 2 ? Math.max(priority, RENDER_PRIORITY.INITIAL_TWO) : priority;
 
-    const renderPage = async () => {
-      setRendering(true);
-      setRenderError(null);
+    setRendering(true);
+    setRenderError(null);
+
+    pdfRenderQueue.enqueue(jobKey, effectivePriority, async () => {
+      if (cancelled) return false;
+      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
       try {
         const page = await pdfDoc.getPage(pageNumber);
-        if (cancelled) return;
+        if (cancelled) return false;
 
         const targetWidth = containerWidth || wrapperRef.current?.clientWidth || 460;
         const baseViewport = page.getViewport({ scale: 1 });
@@ -85,7 +102,7 @@ export default function PdfPageCanvas({
         const viewport = page.getViewport({ scale: fitScale });
 
         const canvas = canvasRef.current;
-        if (!canvas || cancelled) return;
+        if (!canvas || cancelled) return false;
 
         const ctx = canvas.getContext('2d');
         canvas.width = Math.floor(viewport.width * dpr);
@@ -102,54 +119,81 @@ export default function PdfPageCanvas({
         });
 
         await renderTask.promise;
-        if (cancelled) return;
+        if (cancelled) return false;
 
+        // Paint visual page IMMEDIATELY before running TextLayer or text extraction
         setRendering(false);
-
-        // Render selectable PDF.js TextLayer aligned 1:1 with canvas
-        try {
-          const textContent = await page.getTextContent();
-          if (cancelled) return;
-
-          const textLayerDiv = textLayerRef.current;
-          if (textLayerDiv) {
-            textLayerDiv.innerHTML = '';
-            textLayerDiv.style.width = `${Math.floor(viewport.width)}px`;
-            textLayerDiv.style.height = `${Math.floor(viewport.height)}px`;
-            textLayerDiv.style.setProperty('--scale-factor', String(fitScale));
-
-            if (typeof pdfjsLib.TextLayer === 'function') {
-              textLayerInstance = new pdfjsLib.TextLayer({
-                textContentSource: textContent,
-                container: textLayerDiv,
-                viewport,
-              });
-              await textLayerInstance.render();
-            }
-          }
-
-          if (typeof onPageText === 'function' && !cancelled) {
-            const joined = textContent.items
-              .map((item) => item.str || '')
-              .join(' ')
-              .replace(/\s+/g, ' ')
-              .trim();
-            onPageText(pageNumber, joined);
-          }
-        } catch {
-          // Non-fatal: canvas still rendered cleanly
+        const renderMs = Math.round(
+          (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0
+        );
+        if (typeof onPageRendered === 'function') {
+          onPageRendered(pageNumber, renderMs);
         }
+
+        // Defer TextLayer & text extraction so Page 1 & Page 2 never block each other
+        const scheduleDeferred =
+          typeof window.requestIdleCallback === 'function'
+            ? (cb) => window.requestIdleCallback(cb, { timeout: 250 })
+            : (cb) => window.setTimeout(cb, 0);
+
+        deferredTimer = scheduleDeferred(async () => {
+          if (cancelled) return;
+          try {
+            const textContent = await page.getTextContent();
+            if (cancelled) return;
+
+            const textLayerDiv = textLayerRef.current;
+            if (textLayerDiv) {
+              textLayerDiv.innerHTML = '';
+              textLayerDiv.style.width = `${Math.floor(viewport.width)}px`;
+              textLayerDiv.style.height = `${Math.floor(viewport.height)}px`;
+              textLayerDiv.style.setProperty('--scale-factor', String(fitScale));
+
+              if (typeof pdfjsLib.TextLayer === 'function') {
+                textLayerInstance = new pdfjsLib.TextLayer({
+                  textContentSource: textContent,
+                  container: textLayerDiv,
+                  viewport,
+                });
+                await textLayerInstance.render();
+              }
+            }
+
+            if (typeof onPageText === 'function' && !cancelled) {
+              const joined = textContent.items
+                .map((item) => item.str || '')
+                .join(' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+              onPageText(pageNumber, joined);
+            }
+          } catch {
+            // Non-fatal: visual canvas already painted cleanly
+          }
+        });
+        return true;
       } catch (err) {
-        if (cancelled || err?.name === 'RenderingCancelledException') return;
+        if (cancelled || err?.name === 'RenderingCancelledException') return false;
         setRenderError('Could not render this page.');
         setRendering(false);
+        return false;
       }
-    };
-
-    renderPage();
+    });
 
     return () => {
       cancelled = true;
+      pdfRenderQueue.cancel(jobKey);
+      if (deferredTimer !== null) {
+        if (typeof window.cancelIdleCallback === 'function') {
+          try {
+            window.cancelIdleCallback(deferredTimer);
+          } catch {
+            clearTimeout(deferredTimer);
+          }
+        } else {
+          clearTimeout(deferredTimer);
+        }
+      }
       if (renderTask) {
         try {
           renderTask.cancel();
@@ -165,7 +209,7 @@ export default function PdfPageCanvas({
         }
       }
     };
-  }, [inView, pdfDoc, pageNumber, zoom, containerWidth, onPageText]);
+  }, [inView, pdfDoc, pageNumber, zoom, containerWidth, priority, onPageText, onPageRendered]);
 
   return (
     <div

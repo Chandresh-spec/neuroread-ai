@@ -30,6 +30,11 @@ import { getDocumentContent } from '../data/readerContent';
 import { storageApi } from '../utils/storageApi';
 import { bookstoreApi } from '../utils/bookstoreApi';
 import { aiApi } from '../utils/aiApi';
+import {
+  createPdfPerfTracker,
+  pdfRenderQueue,
+  RENDER_PRIORITY,
+} from '../utils/pdfRenderQueue';
 import PdfPageCanvas from './PdfPageCanvas';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js?v=1';
@@ -159,10 +164,23 @@ export default function ReaderView({
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState('');
   const [pageTexts, setPageTexts] = useState({});
+  const perfRef = useRef(null);
+  const firstVisibleMarkedRef = useRef(false);
 
   const handlePageText = useCallback((pageNum, text) => {
     if (!text) return;
     setPageTexts((prev) => (prev[pageNum] === text ? prev : { ...prev, [pageNum]: text }));
+  }, []);
+
+  const handlePageRendered = useCallback((pageNum) => {
+    const tracker = perfRef.current;
+    if (!tracker) return;
+    if (!firstVisibleMarkedRef.current) {
+      firstVisibleMarkedRef.current = true;
+      tracker.mark('time_to_first_visible_page');
+    }
+    if (pageNum === 1) tracker.mark('page_1_rendered');
+    if (pageNum === 2) tracker.mark('page_2_rendered');
   }, []);
 
   useEffect(() => {
@@ -214,7 +232,12 @@ export default function ReaderView({
       }
 
       try {
+        const tracker = createPdfPerfTracker();
+        perfRef.current = tracker;
+        firstVisibleMarkedRef.current = false;
+
         const pdfUrl = await fetchSignedPdfUrl();
+        tracker.mark('presigned_url_fetched');
         if (!pdfUrl) {
           throw new Error('No PDF URL returned for this document.');
         }
@@ -225,9 +248,10 @@ export default function ReaderView({
           withCredentials: false,
           disableAutoFetch: true,
           disableStream: false,
-          rangeChunkSize: 65536,
+          rangeChunkSize: 262144, // 256 KB chunks reduce S3 Range round trips
         });
         const loaded = await loadingTask.promise;
+        tracker.mark('pdfjs_initialized');
         if (cancelled) {
           loaded.destroy?.();
           return;
@@ -254,6 +278,7 @@ export default function ReaderView({
 
     return () => {
       cancelled = true;
+      pdfRenderQueue.clearAll();
       if (loadingTask) {
         try {
           loadingTask.destroy();
@@ -303,19 +328,20 @@ export default function ReaderView({
   const [savedBookmarks, setSavedBookmarks] = useState([]);
   const isPersonalFile = Boolean(book && !book.slug && typeof book.id === 'string' && UUID_RE.test(book.id));
 
-  // Hydrate saved progress & bookmarks for personal uploaded PDFs
+  // Hydrate saved progress & bookmarks IN PARALLEL with PDF loading (no waterfall)
   useEffect(() => {
-    if (!isPersonalFile || !pdfDoc) return;
+    if (!isPersonalFile) return;
     let active = true;
     Promise.all([
       storageApi.getProgress(book.id).catch(() => null),
       storageApi.listBookmarks(book.id).catch(() => []),
     ]).then(([prog, bms]) => {
       if (!active) return;
-      if (prog?.current_page && prog.current_page > 1 && prog.current_page <= pdfDoc.numPages) {
-        setSinglePageIndex(prog.current_page - 1);
-        setSpreadIndex(Math.floor((prog.current_page - 1) / 2));
-        setPageInput(String(prog.current_page));
+      if (prog?.current_page && prog.current_page > 1) {
+        const safePage = pdfDoc ? Math.min(prog.current_page, pdfDoc.numPages) : prog.current_page;
+        setSinglePageIndex(safePage - 1);
+        setSpreadIndex(Math.floor((safePage - 1) / 2));
+        setPageInput(String(safePage));
       }
       if (Array.isArray(bms)) {
         setSavedBookmarks(bms);
@@ -324,7 +350,7 @@ export default function ReaderView({
     return () => {
       active = false;
     };
-  }, [isPersonalFile, book?.id, pdfDoc]);
+  }, [isPersonalFile, book?.id]);
 
   // Keep bookmark icon synced with active page
   useEffect(() => {
@@ -1130,8 +1156,18 @@ export default function ReaderView({
                               pageNumber={pNum}
                               zoom={zoom}
                               lazy
+                              priority={
+                                pNum <= 2
+                                  ? RENDER_PRIORITY.INITIAL_TWO
+                                  : Math.abs(pNum - activePageNum) <= 1
+                                  ? RENDER_PRIORITY.VISIBLE
+                                  : Math.abs(pNum - activePageNum) <= 3
+                                  ? RENDER_PRIORITY.NEARBY
+                                  : RENDER_PRIORITY.BACKGROUND
+                              }
                               darkMode={isDark}
                               onPageText={handlePageText}
+                              onPageRendered={handlePageRendered}
                             />
                             <div className="pt-3 text-center text-[11px] font-medium text-[#8A8692] tabular-nums">
                               {pNum}
@@ -1156,8 +1192,10 @@ export default function ReaderView({
                         pdfDoc={pdfDoc}
                         pageNumber={singlePageIndex + 1}
                         zoom={zoom}
+                        priority={RENDER_PRIORITY.VISIBLE}
                         darkMode={isDark}
                         onPageText={handlePageText}
+                        onPageRendered={handlePageRendered}
                       />
                       <div className="pt-3 text-center text-[11px] font-medium text-[#8A8692] tabular-nums">
                         {singlePageIndex + 1}
@@ -1217,8 +1255,10 @@ export default function ReaderView({
                             pdfDoc={pdfDoc}
                             pageNumber={leftPageNum}
                             zoom={zoom}
+                            priority={RENDER_PRIORITY.VISIBLE}
                             darkMode={isDark}
                             onPageText={handlePageText}
+                            onPageRendered={handlePageRendered}
                           />
                           <div className="pt-2 sm:pt-3 text-center text-[10px] sm:text-[11px] font-medium text-[#8A8692] tabular-nums">
                             {leftPageNum}
@@ -1247,8 +1287,10 @@ export default function ReaderView({
                               pdfDoc={pdfDoc}
                               pageNumber={rightPageNum}
                               zoom={zoom}
+                              priority={RENDER_PRIORITY.VISIBLE}
                               darkMode={isDark}
                               onPageText={handlePageText}
+                              onPageRendered={handlePageRendered}
                             />
                             <div className="pt-2 sm:pt-3 text-center text-[10px] sm:text-[11px] font-medium text-[#8A8692] tabular-nums">
                               {rightPageNum}
