@@ -21,13 +21,22 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
     FRONTEND_ORIGIN: str = "http://localhost:5173"
-    ALLOWED_HOSTS: List[str] = ["localhost", "127.0.0.1", "auth_service"]
-    ALLOWED_ORIGINS: List[str] = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost",
-        "http://127.0.0.1",
-    ]
+    ALLOWED_HOSTS_RAW: str = Field(
+        default="localhost,127.0.0.1,auth_service",
+        validation_alias="AUTH_ALLOWED_HOSTS",
+    )
+    ALLOWED_ORIGINS_RAW: str = Field(
+        default="http://localhost:5173,http://127.0.0.1:5173,http://localhost,http://127.0.0.1",
+        validation_alias="CORS_ALLOWED_ORIGINS",
+    )
+
+    @property
+    def ALLOWED_HOSTS(self) -> List[str]:
+        return [h.strip() for h in self.ALLOWED_HOSTS_RAW.split(",") if h.strip()]
+
+    @property
+    def ALLOWED_ORIGINS(self) -> List[str]:
+        return [o.strip() for o in self.ALLOWED_ORIGINS_RAW.split(",") if o.strip()]
 
     # PostgreSQL Database
     POSTGRES_SERVER: str = "auth_postgres"
