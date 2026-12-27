@@ -825,6 +825,7 @@ export default function ReaderView({
 
   const renderPageContent = (pageParagraphs, pageNum, isRightPage = false) => {
     const isChapterStart = pageNum === 1;
+    const isSpread = viewMode === 'spread';
     return (
       <div
         className={`flex flex-col justify-between h-full ${isSpread ? 'px-2.5 sm:px-8 py-3 sm:py-7' : 'px-5 sm:px-8 py-5 sm:py-7'
