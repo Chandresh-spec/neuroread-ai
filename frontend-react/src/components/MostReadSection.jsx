@@ -9,7 +9,7 @@ export default function MostReadSection({ onSelectBook, onBookAction, onExploreA
   const { data: apiMostRead = [] } = useQuery({
     queryKey: ['most-read-books'],
     queryFn: async () => {
-      const res = await bookstoreApi.listBooks();
+      const res = await bookstoreApi.listPublicBooks({ sort: 'popular' });
       if (!Array.isArray(res)) return [];
       return res
         .filter((b) => b.section === 'most_read')
