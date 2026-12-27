@@ -12,6 +12,7 @@ export default function PdfPageCanvas({
   zoom = 100,
   lazy = false,
   darkMode = false,
+  pauseResize = false,
   className = '',
   onPageText,
 }) {
@@ -46,11 +47,23 @@ export default function PdfPageCanvas({
     return () => observer.disconnect();
   }, [lazy]);
 
+  const pauseResizeRef = useRef(pauseResize);
+  useEffect(() => {
+    pauseResizeRef.current = pauseResize;
+    if (!pauseResize && wrapperRef.current) {
+      const w = wrapperRef.current.clientWidth || 0;
+      if (w > 0) setContainerWidth(w);
+    }
+  }, [pauseResize]);
+
   // Track container width on browser resize / fullscreen toggle
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return undefined;
-    const updateWidth = () => setContainerWidth(el.clientWidth || 0);
+    const updateWidth = () => {
+      if (pauseResizeRef.current) return;
+      setContainerWidth(el.clientWidth || 0);
+    };
     updateWidth();
     if (typeof ResizeObserver === 'undefined') {
       window.addEventListener('resize', updateWidth);

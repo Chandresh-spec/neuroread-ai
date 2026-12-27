@@ -145,26 +145,20 @@ export default function SavedBooksSection({
           </button>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <span className="block text-[11px] font-bold tracking-[0.14em] uppercase text-[#3A2AD9] mb-2">
-              {savedItems.length} SAVED {savedItems.length === 1 ? 'ITEM' : 'ITEMS'} • READY TO READ
-            </span>
-            <h1 className="font-editorial text-4xl sm:text-[44px] font-bold text-[#141416] tracking-tight leading-none">
-              Saved <span className="italic text-[#3A2AD9] font-semibold">Books</span>
+            <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#111115] tracking-[-0.02em]">
+              Saved Books
             </h1>
-            <p className="text-xs sm:text-[13.5px] text-[#6B665F] mt-2.5 font-normal">
-              Books, audiobooks and documents you bookmarked to return to anytime.
-            </p>
           </div>
 
           <button
             type="button"
             onClick={onExploreLibrary}
-            className="inline-flex items-center justify-center gap-2 bg-white hover:bg-[#FAF8F5] text-[#141416] border border-[#DED8CB] hover:border-[#3A2AD9]/40 font-semibold text-xs sm:text-[13px] px-4 py-2.5 rounded-full transition-all shadow-2xs self-start sm:self-end flex-shrink-0"
+            className="inline-flex items-center justify-center gap-2 bg-[#141416] hover:bg-[#27272D] text-white font-semibold text-xs sm:text-[13px] px-4 py-2.5 rounded-full transition-all shadow-2xs self-start sm:self-end flex-shrink-0"
           >
             <span>Explore library</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#3A2AD9]" />
+            <ArrowRight className="w-3.5 h-3.5 text-white" />
           </button>
         </div>
       </div>
@@ -202,13 +196,6 @@ export default function SavedBooksSection({
                 }`}
               >
                 <span>{tab.label}</span>
-                <span
-                  className={`text-[11px] font-medium ${
-                    isActive ? 'text-white/75' : 'text-[#8C867E]'
-                  }`}
-                >
-                  {tab.count}
-                </span>
               </button>
             );
           })}

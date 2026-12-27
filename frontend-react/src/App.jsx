@@ -77,12 +77,41 @@ const ACCOUNT_SUBPAGES = new Set([
 ]);
 
 export default function App() {
-  // User Profile & Audio Defaults State
-  const [profile, setProfile] = useState(INITIAL_PROFILE);
-  const [audioDefaults, setAudioDefaults] = useState({
-    voiceId: 'system-default',
-    playbackSpeed: 1.0,
+  // User Profile & Audio Defaults State (persisted locally)
+  const [profile, setProfile] = useState(() => {
+    try {
+      const saved = localStorage.getItem('neuroread_profile');
+      return saved ? { ...INITIAL_PROFILE, ...JSON.parse(saved) } : INITIAL_PROFILE;
+    } catch {
+      return INITIAL_PROFILE;
+    }
   });
+  const [audioDefaults, setAudioDefaults] = useState(() => {
+    try {
+      const saved = localStorage.getItem('neuroread_audio_defaults');
+      return saved
+        ? { voiceId: 'system-default', playbackSpeed: 1.0, readAloudEnabled: true, ...JSON.parse(saved) }
+        : { voiceId: 'system-default', playbackSpeed: 1.0, readAloudEnabled: true };
+    } catch {
+      return { voiceId: 'system-default', playbackSpeed: 1.0, readAloudEnabled: true };
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('neuroread_profile', JSON.stringify(profile));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('neuroread_audio_defaults', JSON.stringify(audioDefaults));
+    } catch {
+      // ignore
+    }
+  }, [audioDefaults]);
 
   // Shared Library Collections
   const [savedItems, setSavedItems] = useState(INITIAL_SAVED_ITEMS);
@@ -90,12 +119,58 @@ export default function App() {
   const [userFiles, setUserFiles] = useState([]);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
 
-  // Accessibility & Preferences State
-  const [fontMode, setFontMode] = useState('inter');
-  const [textSize, setTextSize] = useState(0);
-  const [lineSpacing, setLineSpacing] = useState('relaxed');
-  const [readerTheme, setReaderTheme] = useState('cream');
-  const [focusMode, setFocusMode] = useState(false);
+  // Accessibility & Preferences State (persisted locally)
+  const [fontMode, setFontMode] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('neuroread_accessibility') || '{}');
+      return saved.fontMode || 'inter';
+    } catch {
+      return 'inter';
+    }
+  });
+  const [textSize, setTextSize] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('neuroread_accessibility') || '{}');
+      return typeof saved.textSize === 'number' ? saved.textSize : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [lineSpacing, setLineSpacing] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('neuroread_accessibility') || '{}');
+      return saved.lineSpacing || 'relaxed';
+    } catch {
+      return 'relaxed';
+    }
+  });
+  const [readerTheme, setReaderTheme] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('neuroread_accessibility') || '{}');
+      return saved.readerTheme || 'cream';
+    } catch {
+      return 'cream';
+    }
+  });
+  const [focusMode, setFocusMode] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('neuroread_accessibility') || '{}');
+      return Boolean(saved.focusMode);
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'neuroread_accessibility',
+        JSON.stringify({ fontMode, textSize, lineSpacing, readerTheme, focusMode })
+      );
+    } catch {
+      // ignore
+    }
+  }, [fontMode, textSize, lineSpacing, readerTheme, focusMode]);
 
   // Navigation State
   const [activeNav, setActiveNav] = useState('home');
@@ -188,6 +263,8 @@ export default function App() {
     if (!ACCOUNT_SUBPAGES.has(activeNav)) {
       navBeforeAccountRef.current = activeNav;
     }
+    setDetailBook(null);
+    setReaderBook(null);
     setOpenedFromAccountMenu(true);
     setIsAccountMenuOpen(false);
     setActiveNav(itemId);
@@ -419,7 +496,9 @@ export default function App() {
           onOpenAddFile={() => setIsAddFileOpen(true)}
           onOpenProfile={() => setIsAccountMenuOpen(true)}
           defaultTheme={readerTheme}
-          defaultFont={fontMode === 'inter' ? 'lexend' : fontMode}
+          defaultFont={fontMode}
+          defaultTextSize={textSize}
+          defaultLineSpacing={lineSpacing}
           defaultSpeed={audioDefaults.playbackSpeed}
           focusMode={focusMode}
           onChangeAccessibility={handleChangeAccessibility}
@@ -691,6 +770,28 @@ export default function App() {
         onSignOut={handleSignOut}
         savedCount={savedItems.length}
         highlightsCount={highlights.length}
+        booksReadCount={
+          (isAuthenticated ? userFiles.filter((f) => (f.progressPercent || 0) > 0).length : 0) +
+          savedItems.length
+        }
+        storageUsedBytes={
+          isAuthenticated
+            ? userFiles.reduce((sum, f) => sum + (Number(f.sizeBytes) || 0), 0)
+            : 0
+        }
+        storageQuotaMb={200}
+        planLabel={userRole === 'admin' ? 'Admin' : 'Free plan'}
+        readAloudOn={audioDefaults.readAloudEnabled !== false}
+        onToggleReadAloud={(next) => {
+          setAudioDefaults((prev) => ({ ...prev, readAloudEnabled: next }));
+          if (next) {
+            setSelectedAudioBook(readerBook || detailBook || null);
+            setIsAccountMenuOpen(false);
+            setIsAudioPlayerOpen(true);
+          } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+          }
+        }}
         onUpgradePremium={() => setIsPremiumPlansOpen(true)}
         accessibilityState={accessibilityState}
         onChangeAccessibility={handleChangeAccessibility}
