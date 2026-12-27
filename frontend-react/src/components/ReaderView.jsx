@@ -957,12 +957,11 @@ export default function ReaderView({
             className="inline-flex items-center gap-2.5 group cursor-pointer"
             title="Return to Library"
           >
-            <span
-              className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-xs transition-colors ${isDark ? 'bg-[#4B3AE8] text-white' : 'bg-[#141416] text-white group-hover:bg-[#27272D]'
-                }`}
-            >
-              <BookOpen className="w-4 h-4" />
-            </span>
+            <img
+              src="/logo-icon.png"
+              alt="NeuroReader"
+              className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow-xs flex-shrink-0"
+            />
             <span
               className={`text-lg font-bold tracking-tight hidden sm:inline ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
                 }`}
