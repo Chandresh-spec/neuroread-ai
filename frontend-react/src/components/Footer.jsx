@@ -64,12 +64,8 @@ export default function Footer({ onNavigate, onOpenPreferences }) {
           {/* Brand Column */}
           <div className="md:col-span-5">
             <div className="flex items-center gap-2.5 mb-3">
-              <div className="w-8 h-8 rounded-xl bg-white border border-[#ECE8F4] flex items-center justify-center overflow-hidden select-none">
-                <img
-                  src="/logo-icon.png"
-                  alt="NeuroReader"
-                  className="w-full h-full object-contain p-0.5"
-                />
+              <div className="w-8 h-8 rounded-xl bg-[#4B3AE8] flex items-center justify-center font-black text-white text-xs select-none">
+                NR
               </div>
               <span className="font-extrabold text-lg tracking-tight text-[#141416]">
                 NeuroReader

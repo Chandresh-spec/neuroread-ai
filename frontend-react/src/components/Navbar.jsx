@@ -35,12 +35,8 @@ export default function Navbar({
             onClick={() => setActiveNav?.('home')}
             className="flex items-center gap-2.5 group focus:outline-none flex-shrink-0"
           >
-            <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-white border border-[#ECE8F4] flex items-center justify-center shadow-sm overflow-hidden group-hover:brightness-105 transition-all select-none">
-              <img
-                src="/logo-icon.png"
-                alt="NeuroReader"
-                className="w-full h-full object-contain p-0.5"
-              />
+            <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-gradient-to-br from-[#624DF5] to-[#4B3AE8] flex items-center justify-center text-white shadow-sm group-hover:brightness-105 transition-all select-none">
+              <BookOpen className="w-[18px] h-[18px] lg:w-5 lg:h-5" />
             </div>
             <span className="font-extrabold text-lg sm:text-[19px] lg:text-[20px] tracking-tight select-none">
               <span className="text-[#141416]">Neuro</span>
