@@ -18,8 +18,11 @@ import {
   Minus,
   Plus,
   Quote,
+  ScanLine,
   Sparkles,
   User,
+  Volume2,
+  VolumeX,
   X,
   AlignJustify,
   Columns2,
@@ -41,6 +44,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js?v=1';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const DEFAULT_ASSISTANT_WIDTH = 360;
+const MIN_ASSISTANT_WIDTH = 340;
+const ASSISTANT_WIDTH_STORAGE_KEY = 'neuroread_assistant_width';
+
 const FONT_FAMILIES = {
   serif: 'Georgia, "Newsreader", "Lora", "Times New Roman", serif',
   lexend: '"Lexend", "Inter", system-ui, sans-serif',
@@ -53,21 +60,21 @@ function paginateParagraphs(paragraphs, wordsPerPage = 78) {
     Array.isArray(paragraphs) && paragraphs.filter(Boolean).length > 0
       ? paragraphs.filter(Boolean)
       : [
-          'Open any chapter or PDF document to experience a calm, distraction-free two-page reading spread designed for deep focus and effortless comprehension.',
-          'Select any sentence or tap the sage sparkle button beside a highlighted passage to ask the Reading assistant for a plain-language explanation, summary, or definition right alongside your page.',
-        ];
+        'Open any chapter or PDF document to experience a calm, distraction-free two-page reading spread designed for deep focus and effortless comprehension.',
+        'Select any sentence or tap the sage sparkle button beside a highlighted passage to ask the Reading assistant for a plain-language explanation, summary, or definition right alongside your page.',
+      ];
 
   // Ensure we always have enough content for at least 4 readable pages in the demo spread
   const expanded =
     safeParagraphs.length >= 4
       ? safeParagraphs
       : [
-          ...safeParagraphs,
-          'Reading deliberately means slowing down long enough to examine the core ideas in front of you. By stripping away unnecessary clutter and keeping your notes and assistant within arm’s reach, every page becomes easier to absorb.',
-          'Use the Contents button above to jump directly to a spread, adjust font size or reading typeface using the Aa control in the top bar, or switch between single-page, two-page spread, and continuous list views below the book.',
-          'When you return to a document later, your reading progress bar and bookmarked pages help you pick up exactly where you left off without losing momentum.',
-          'Whether you are studying a dense textbook, reviewing a research paper, or unwinding with a classic essay, a warm parchment surface reduces eye strain during long reading sessions.',
-        ];
+        ...safeParagraphs,
+        'Reading deliberately means slowing down long enough to examine the core ideas in front of you. By stripping away unnecessary clutter and keeping your notes and assistant within arm’s reach, every page becomes easier to absorb.',
+        'Use the Contents button above to jump directly to a spread, adjust font size or reading typeface using the Aa control in the top bar, or switch between single-page, two-page spread, and continuous list views below the book.',
+        'When you return to a document later, your reading progress bar and bookmarked pages help you pick up exactly where you left off without losing momentum.',
+        'Whether you are studying a dense textbook, reviewing a research paper, or unwinding with a classic essay, a warm parchment surface reduces eye strain during long reading sessions.',
+      ];
 
   const pages = [];
   let current = [];
@@ -150,6 +157,11 @@ export default function ReaderView({
   isSimulatedMobile = false,
   isSimulatedTablet = false,
   defaultFont = 'serif',
+  defaultTextSize = 0,
+  defaultLineSpacing = 'relaxed',
+  defaultSpeed = 1.0,
+  focusMode = false,
+  onChangeAccessibility,
 }) {
   const doc = useMemo(() => getDocumentContent(book), [book]);
   const bookTitle = book?.title || book?.name || doc?.title || 'Untitled Document';
@@ -344,7 +356,7 @@ export default function ReaderView({
           currentPage: activePageNum,
           totalPages: pdfDoc.numPages,
         })
-        .catch(() => {});
+        .catch(() => { });
     }, 900);
     return () => clearTimeout(timer);
   }, [isPersonalFile, book?.id, pdfDoc, activePageNum]);
@@ -379,10 +391,192 @@ export default function ReaderView({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mobilePane, setMobilePane] = useState('reader'); // reader | assistant
 
-  // Typography settings (kept inside the Aa popover)
-  const [fontSize, setFontSize] = useState(15);
-  const [lineHeight, setLineHeight] = useState(1.68);
+  // Typography & theme settings
+  const [isDark, setIsDark] = useState(defaultTheme === 'dark' || defaultTheme === 'contrast');
+  const [fontSize, setFontSize] = useState(15 + (Number(defaultTextSize) || 0) * 2);
+  const [lineHeight, setLineHeight] = useState(
+    defaultLineSpacing === 'compact' ? 1.45 : defaultLineSpacing === 'spacious' ? 1.95 : 1.68
+  );
   const [fontKey, setFontKey] = useState(defaultFont in FONT_FAMILIES ? defaultFont : 'serif');
+  const [reflowPdfText, setReflowPdfText] = useState(false);
+  const [isFocusOn, setIsFocusOn] = useState(Boolean(focusMode));
+  const [focusRulerY, setFocusRulerY] = useState(220);
+  const [isReadingAloud, setIsReadingAloud] = useState(false);
+
+  // Resizable Reading Assistant state
+  const workspaceRef = useRef(null);
+  const assistantWidthRef = useRef(DEFAULT_ASSISTANT_WIDTH);
+  const dragStartRef = useRef({ startX: 0, startWidth: DEFAULT_ASSISTANT_WIDTH });
+  const rafIdRef = useRef(null);
+  const [isResizingAssistant, setIsResizingAssistant] = useState(false);
+  const [assistantAriaWidth, setAssistantAriaWidth] = useState(DEFAULT_ASSISTANT_WIDTH);
+
+  const clampAssistantWidth = useCallback((w) => {
+    const maxW = typeof window !== 'undefined' ? Math.max(MIN_ASSISTANT_WIDTH, Math.floor(window.innerWidth * 0.5)) : 640;
+    return Math.min(maxW, Math.max(MIN_ASSISTANT_WIDTH, Math.round(w)));
+  }, []);
+
+  const applyAssistantWidthVar = useCallback((w) => {
+    const clamped = clampAssistantWidth(w);
+    assistantWidthRef.current = clamped;
+    if (workspaceRef.current) {
+      workspaceRef.current.style.setProperty('--assistant-width', `${clamped}px`);
+    }
+    return clamped;
+  }, [clampAssistantWidth]);
+
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(ASSISTANT_WIDTH_STORAGE_KEY));
+      const initial = Number.isFinite(saved) && saved >= MIN_ASSISTANT_WIDTH ? saved : DEFAULT_ASSISTANT_WIDTH;
+      const clamped = applyAssistantWidthVar(initial);
+      setAssistantAriaWidth(clamped);
+    } catch {
+      applyAssistantWidthVar(DEFAULT_ASSISTANT_WIDTH);
+    }
+  }, [applyAssistantWidthVar]);
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+    };
+  }, []);
+
+  const handleResizePointerDown = (e) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragStartRef.current = {
+      startX: e.clientX,
+      startWidth: assistantWidthRef.current,
+    };
+    setIsResizingAssistant(true);
+  };
+
+  const handleResizePointerMove = (e) => {
+    if (!isResizingAssistant) return;
+    const deltaX = dragStartRef.current.startX - e.clientX;
+    const targetWidth = dragStartRef.current.startWidth + deltaX;
+    if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+    rafIdRef.current = requestAnimationFrame(() => {
+      applyAssistantWidthVar(targetWidth);
+    });
+  };
+
+  const finishAssistantResize = (e) => {
+    if (!isResizingAssistant) return;
+    if (e?.currentTarget?.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    const finalWidth = applyAssistantWidthVar(assistantWidthRef.current);
+    setAssistantAriaWidth(finalWidth);
+    try {
+      localStorage.setItem(ASSISTANT_WIDTH_STORAGE_KEY, String(finalWidth));
+    } catch {
+      // ignore
+    }
+    setIsResizingAssistant(false);
+  };
+
+  const handleResizeDoubleClick = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
+    const resetWidth = applyAssistantWidthVar(DEFAULT_ASSISTANT_WIDTH);
+    setAssistantAriaWidth(resetWidth);
+    try {
+      localStorage.setItem(ASSISTANT_WIDTH_STORAGE_KEY, String(resetWidth));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleResizeKeyDown = (e) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const delta = e.key === 'ArrowLeft' ? 20 : -20;
+    const nextWidth = applyAssistantWidthVar(assistantWidthRef.current + delta);
+    setAssistantAriaWidth(nextWidth);
+    try {
+      localStorage.setItem(ASSISTANT_WIDTH_STORAGE_KEY, String(nextWidth));
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    setIsFocusOn(Boolean(focusMode));
+  }, [focusMode]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsReadingAloud(false);
+  }, [activePageNum, viewMode]);
+
+  const toggleFocusLine = () => {
+    const next = !isFocusOn;
+    setIsFocusOn(next);
+    onChangeAccessibility?.({ focusMode: next });
+  };
+
+  const toggleReadAloud = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (isReadingAloud) {
+      window.speechSynthesis.cancel();
+      setIsReadingAloud(false);
+      return;
+    }
+    const textToRead = isRealPdfMode
+      ? pageTexts[activePageNum] || `Page ${activePageNum} of ${bookTitle}`
+      : (fallbackPages[activePageNum - 1] || []).join(' ') || bookTitle;
+    if (!textToRead.trim()) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(textToRead);
+    utterance.rate = Number(defaultSpeed) || 1.0;
+    utterance.onend = () => setIsReadingAloud(false);
+    utterance.onerror = () => setIsReadingAloud(false);
+    setIsReadingAloud(true);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  useEffect(() => {
+    setIsDark(defaultTheme === 'dark' || defaultTheme === 'contrast');
+  }, [defaultTheme]);
+
+  useEffect(() => {
+    if (defaultFont in FONT_FAMILIES) {
+      setFontKey(defaultFont);
+    }
+  }, [defaultFont]);
+
+  useEffect(() => {
+    setFontSize(15 + (Number(defaultTextSize) || 0) * 2);
+  }, [defaultTextSize]);
+
+  useEffect(() => {
+    setLineHeight(
+      defaultLineSpacing === 'compact' ? 1.45 : defaultLineSpacing === 'spacious' ? 1.95 : 1.68
+    );
+  }, [defaultLineSpacing]);
+
+  const toggleDarkMode = () => {
+    const next = !isDark;
+    setIsDark(next);
+    onChangeAccessibility?.({ readerTheme: next ? 'dark' : 'cream' });
+  };
 
   // Reset to page 1 when switching books or finishing PDF load
   useEffect(() => {
@@ -420,7 +614,7 @@ export default function ReaderView({
     const basePage = viewMode === 'single' ? singlePageIndex + 1 : spreadIndex * 2 + 2;
     [basePage + 1, basePage + 2].forEach((p) => {
       if (p >= 1 && p <= pdfDoc.numPages) {
-        pdfDoc.getPage(p).catch(() => {});
+        pdfDoc.getPage(p).catch(() => { });
       }
     });
   }, [pdfDoc, viewMode, singlePageIndex, spreadIndex]);
@@ -523,10 +717,10 @@ export default function ReaderView({
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      containerRef.current?.requestFullscreen?.().catch(() => {});
+      containerRef.current?.requestFullscreen?.().catch(() => { });
       setIsFullscreen(true);
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      document.exitFullscreen?.().catch(() => { });
       setIsFullscreen(false);
     }
   };
@@ -537,17 +731,17 @@ export default function ReaderView({
     const refPage = overridePage || (viewMode === 'single' ? singlePageIndex + 1 : rightPageNum);
     const userMsg = excerptText
       ? {
-          id: `u-${Date.now()}`,
-          role: 'user-quote',
-          page: refPage,
-          excerpt: excerptText.slice(0, 140),
-          prompt: trimmed,
-        }
+        id: `u-${Date.now()}`,
+        role: 'user-quote',
+        page: refPage,
+        excerpt: excerptText.slice(0, 140),
+        prompt: trimmed,
+      }
       : {
-          id: `u-${Date.now()}`,
-          role: 'user',
-          text: trimmed,
-        };
+        id: `u-${Date.now()}`,
+        role: 'user',
+        text: trimmed,
+      };
     setMessages((prev) => [...prev, userMsg]);
     setChatInput('');
     if (isSimulatedMobile || window.innerWidth < 1024) {
@@ -629,21 +823,31 @@ export default function ReaderView({
   const renderPageContent = (pageParagraphs, pageNum, isRightPage = false) => {
     const isChapterStart = pageNum === 1;
     return (
-      <div className="flex flex-col justify-between h-full px-6 sm:px-9 py-6 sm:py-8">
+      <div
+        className={`flex flex-col justify-between h-full ${isSpread ? 'px-2.5 sm:px-8 py-3 sm:py-7' : 'px-5 sm:px-8 py-5 sm:py-7'
+          }`}
+      >
         {/* Running header */}
         <div>
-          <div className="flex items-center justify-between pb-2.5 mb-5 border-b border-[#EFEBF4] text-[10px] font-semibold tracking-[0.14em] uppercase text-[#7A7485]">
-            <span>{isRightPage ? bookAuthor : bookTitle}</span>
+          <div
+            className={`flex items-center justify-between pb-2 sm:pb-2.5 mb-2.5 sm:mb-5 border-b text-[9px] sm:text-[10px] font-semibold tracking-[0.14em] uppercase ${isDark ? 'border-[#2A2B36] text-[#9A9AA6]' : 'border-[#ECECF2] text-[#8A8692]'
+              }`}
+          >
+            <span className="truncate">{isRightPage ? currentChapter.title : bookTitle}</span>
           </div>
 
           {/* Optional book title on first page */}
           {isChapterStart && (
-            <div className="mb-5">
-              <p className="text-[10px] font-bold tracking-[0.16em] uppercase text-[#7A7485] mb-1.5">
-                {bookAuthor}
+            <div className="mb-3 sm:mb-5">
+              <p
+                className={`text-[9px] sm:text-[10px] font-bold tracking-[0.16em] uppercase mb-1 sm:mb-1.5 ${isDark ? 'text-[#9A9AA6]' : 'text-[#64606E]'
+                  }`}
+              >
+                CHAPTER 01
               </p>
               <h3
-                className="text-xl sm:text-2xl font-normal text-[#1E1729] leading-tight"
+                className={`${isSpread ? 'text-sm sm:text-2xl' : 'text-xl sm:text-2xl'} font-normal leading-tight ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
+                  }`}
                 style={{ fontFamily: FONT_FAMILIES.serif }}
               >
                 {bookTitle}
@@ -653,7 +857,8 @@ export default function ReaderView({
 
           {/* Body prose */}
           <div
-            className="space-y-4 text-[#2A2435] select-text"
+            className={`space-y-2.5 sm:space-y-4 select-text ${isDark ? 'text-[#E5E7EB]' : 'text-[#141416]'
+              }`}
             style={{
               fontFamily: FONT_FAMILIES[fontKey] || FONT_FAMILIES.serif,
               fontSize: `${fontSize}px`,
@@ -662,6 +867,11 @@ export default function ReaderView({
           >
             {(pageParagraphs || []).map((para, pIdx) => {
               const showHighlight = isRightPage && pIdx === 0 && highlightedText;
+              const focusParaClass = isFocusOn
+                ? isDark
+                  ? 'rounded-lg px-2 py-1 -mx-2 transition-colors hover:bg-[#4B3AE8]/15'
+                  : 'rounded-lg px-2 py-1 -mx-2 transition-colors hover:bg-[#EFEBFD]/55'
+                : '';
               if (showHighlight) {
                 const rest = String(para).slice(highlightedText.length);
                 return (
@@ -674,7 +884,10 @@ export default function ReaderView({
                             highlightedText
                           )
                         }
-                        className="bg-[#EFEAFB] text-[#2E1D44] rounded px-1 py-0.5 cursor-pointer hover:bg-[#E2D9F7] transition-colors"
+                        className={`rounded px-1 py-0.5 cursor-pointer transition-colors ${isDark
+                          ? 'bg-[#2C2559] text-[#F3F4F6] hover:bg-[#3A3173]'
+                          : 'bg-[#EFEBFD] text-[#141416] hover:bg-[#E2DCFB]'
+                          }`}
                       >
                         {highlightedText}
                       </mark>
@@ -702,8 +915,11 @@ export default function ReaderView({
         </div>
 
         {/* Page number footer */}
-        <div className="pt-5 text-center text-[11px] font-medium text-[#7A7485] tabular-nums">
-          {String(pageNum).padStart(2, '0')}
+        <div
+          className={`pt-5 text-center text-[11px] font-medium tabular-nums ${isDark ? 'text-[#9A9AA6]' : 'text-[#8A8692]'
+            }`}
+        >
+          {pageNum}
         </div>
       </div>
     );
@@ -712,10 +928,14 @@ export default function ReaderView({
   return (
     <div
       ref={containerRef}
-      className="min-h-screen w-full flex flex-col bg-[#F3F1F0] text-[#1E1729] overflow-x-hidden"
+      className={`h-dvh overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible lg:overflow-x-clip w-full flex flex-col transition-colors ${isDark ? 'bg-[#0F1014] text-[#E8E8EE]' : 'bg-[#F7F8FA] text-[#141416]'
+        }`}
     >
       {/* ── A. TOP NAVIGATION HEADER ─────────────────────────────────────── */}
-      <header className="sticky top-0 z-40 h-[68px] bg-white/95 backdrop-blur-sm border-b border-[#E6E2EE] px-4 sm:px-6 flex items-center justify-between gap-4">
+      <header
+        className={`sticky top-0 z-40 h-14 sm:h-[68px] backdrop-blur-sm border-b px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 transition-colors ${isDark ? 'bg-[#16171D]/95 border-[#262730]' : 'bg-white/95 border-[#E5E5EA]'
+          }`}
+      >
         {/* Left: Brand mark + My library */}
         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <button
@@ -724,11 +944,15 @@ export default function ReaderView({
             className="inline-flex items-center gap-2.5 group cursor-pointer"
             title="Return to Library"
           >
-            <span className="w-8 h-8 rounded-lg bg-[#2B1B40] text-white flex items-center justify-center shadow-xs group-hover:bg-[#3A2557] transition-colors">
+            <span
+              className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-xs transition-colors ${isDark ? 'bg-[#4B3AE8] text-white' : 'bg-[#141416] text-white group-hover:bg-[#27272D]'
+                }`}
+            >
               <BookOpen className="w-4 h-4" />
             </span>
             <span
-              className="text-lg font-bold tracking-tight text-[#1E1729] hidden sm:inline"
+              className={`text-lg font-bold tracking-tight hidden sm:inline ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
+                }`}
               style={{ fontFamily: FONT_FAMILIES.serif }}
             >
               NeuroReader
@@ -740,7 +964,8 @@ export default function ReaderView({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#6E687A] hover:text-[#1E1729] transition-colors whitespace-nowrap cursor-pointer"
+            className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${isDark ? 'text-[#9A9AA6] hover:text-white' : 'text-[#64606E] hover:text-[#141416]'
+              }`}
           >
             <ArrowLeft className="w-4 h-4" />
             <span>My library</span>
@@ -750,7 +975,8 @@ export default function ReaderView({
         {/* Center: Book Title & Author */}
         <div className="hidden md:flex flex-col items-center min-w-0 max-w-md text-center">
           <span
-            className="text-sm font-semibold text-[#1E1729] truncate max-w-full"
+            className={`text-sm font-semibold truncate max-w-full ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
+              }`}
             style={{ fontFamily: FONT_FAMILIES.serif }}
           >
             {bookTitle}
@@ -777,104 +1003,61 @@ export default function ReaderView({
             type="button"
             onClick={handleToggleBookmark}
             title={isBookmarked ? 'Remove bookmark' : 'Bookmark this spread'}
-            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-              isBookmarked
-                ? 'bg-[#EFEAFB] text-[#5B44A8]'
-                : 'text-[#6E687A] hover:bg-[#F5F2FA] hover:text-[#1E1729]'
-            }`}
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${isBookmarked
+              ? 'bg-[#EFEBFD] text-[#4B3AE8]'
+              : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
+              }`}
           >
-            <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-[#5B44A8]' : ''}`} />
+            <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-[#4B3AE8]' : ''}`} />
           </button>
 
-          {/* Aa Typography popover */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsTypographyOpen((v) => !v)}
-              title="Typography settings"
-              className={`h-8 px-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                isTypographyOpen
-                  ? 'bg-[#EFEAFB] border-[#D8CCF2] text-[#5B44A8]'
-                  : 'bg-[#F4F0FA] border-[#E4DCF3] text-[#5B44A8] hover:bg-[#EFEAFB]'
+          {/* Read aloud toggle */}
+          <button
+            type="button"
+            onClick={toggleReadAloud}
+            title={isReadingAloud ? 'Stop reading aloud' : 'Read this page aloud'}
+            aria-label={isReadingAloud ? 'Stop reading aloud' : 'Read this page aloud'}
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+              isReadingAloud
+                ? 'bg-[#4B3AE8] text-white'
+                : isDark
+                ? 'text-[#9A9AA6] hover:bg-[#252632] hover:text-white'
+                : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
+            }`}
+          >
+            {isReadingAloud ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+          {/* Focus line toggle */}
+          <button
+            type="button"
+            onClick={toggleFocusLine}
+            title={isFocusOn ? 'Turn off focus line' : 'Turn on focus line'}
+            aria-label={isFocusOn ? 'Turn off focus line' : 'Turn on focus line'}
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+              isFocusOn
+                ? 'bg-[#EFEBFD] text-[#4B3AE8]'
+                : isDark
+                ? 'text-[#9A9AA6] hover:bg-[#252632] hover:text-white'
+                : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
+            }`}
+          >
+            <ScanLine className="w-4 h-4" />
+          </button>
+
+          {/* Dark mode toggle */}
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${isDark
+              ? 'bg-[#252632] text-[#FBBF24] hover:bg-[#2E3040]'
+              : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
               }`}
-              style={{ fontFamily: FONT_FAMILIES.serif }}
-            >
-              Aa
-            </button>
-
-            {isTypographyOpen && (
-              <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-[#E6E2EE] shadow-xl p-4 space-y-3 z-50">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#6E687A]">
-                    Typography
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsTypographyOpen(false)}
-                    className="text-[#7A7485] hover:text-[#1E1729]"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="text-[#6E687A]">Font size</span>
-                    <span className="font-semibold tabular-nums">{fontSize}px</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="13"
-                    max="22"
-                    value={fontSize}
-                    onChange={(e) => setFontSize(Number(e.target.value))}
-                    className="w-full accent-[#5B44A8]"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="text-[#6E687A]">Line spacing</span>
-                    <span className="font-semibold tabular-nums">{lineHeight.toFixed(2)}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="1.35"
-                    max="2.15"
-                    step="0.05"
-                    value={lineHeight}
-                    onChange={(e) => setLineHeight(Number(e.target.value))}
-                    className="w-full accent-[#5B44A8]"
-                  />
-                </div>
-
-                <div>
-                  <p className="text-xs text-[#6E687A] mb-1.5">Typeface</p>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      { id: 'serif', label: 'Serif' },
-                      { id: 'lexend', label: 'Lexend' },
-                      { id: 'inter', label: 'Inter' },
-                      { id: 'dyslexic', label: 'Dyslexic' },
-                    ].map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setFontKey(f.id)}
-                        className={`py-1.5 px-2 rounded-lg text-xs font-semibold border transition-colors ${
-                          fontKey === f.id
-                            ? 'bg-[#EFEAFB] border-[#D0C3EE] text-[#5B44A8]'
-                            : 'bg-white border-[#E6E2EE] text-[#564E63] hover:bg-[#F7F4FC]'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
 
           <button
             type="button"
@@ -897,22 +1080,35 @@ export default function ReaderView({
       </header>
 
       {/* Mobile View Switcher (Reader vs Assistant) */}
-      <div className={`${isCompact ? 'flex' : 'flex lg:hidden'} bg-white border-b border-[#E6E2EE] px-4 py-2 gap-2`}>
+      <div
+        className={`${isCompact ? 'flex' : 'flex lg:hidden'} border-b px-3 sm:px-4 py-2 gap-2 ${isDark ? 'bg-[#16171D] border-[#262730]' : 'bg-white border-[#E5E5EA]'
+          }`}
+      >
         <button
           type="button"
           onClick={() => setMobilePane('reader')}
-          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-            mobilePane === 'reader' ? 'bg-[#EFEAFB] text-[#5B44A8]' : 'text-[#6E687A]'
-          }`}
+          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors ${mobilePane === 'reader'
+            ? isDark
+              ? 'bg-[#4B3AE8] text-white'
+              : 'bg-[#141416] text-white'
+            : isDark
+              ? 'text-[#9A9AA6] hover:bg-[#22232D]'
+              : 'text-[#64606E] hover:bg-[#F7F7FA]'
+            }`}
         >
           Reader
         </button>
         <button
           type="button"
           onClick={() => setMobilePane('assistant')}
-          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-            mobilePane === 'assistant' ? 'bg-[#EFEAFB] text-[#5B44A8]' : 'text-[#6E687A]'
-          }`}
+          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center transition-colors ${mobilePane === 'assistant'
+            ? isDark
+              ? 'bg-[#4B3AE8] text-white'
+              : 'bg-[#141416] text-white'
+            : isDark
+              ? 'text-[#9A9AA6] hover:bg-[#22232D]'
+              : 'text-[#64606E] hover:bg-[#F7F7FA]'
+            }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>Reading assistant</span>
@@ -920,390 +1116,542 @@ export default function ReaderView({
       </div>
 
       {/* ── B. MAIN WORKSPACE: LEFT READER PANE + RIGHT ASSISTANT SIDEBAR ── */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-[calc(100vh-68px)]">
+      <div
+        ref={workspaceRef}
+        className={`flex-1 min-h-0 flex flex-col lg:flex-row ${isResizingAssistant ? 'is-resizing-assistant' : ''}`}
+      >
         {/* LEFT READER PANE (~72% on desktop) */}
         <main
           onMouseUp={handleReaderMouseUp}
-          className={`${
-            mobilePane === 'reader' ? 'flex' : 'hidden'
-          } ${isCompact ? '' : 'lg:flex'} flex-1 flex-col justify-between px-4 sm:px-8 lg:px-10 py-6 sm:py-7 min-w-0 relative`}
+          className={`${mobilePane === 'reader' ? 'flex' : 'hidden'
+            } ${isCompact ? '' : 'lg:flex'} flex-1 min-h-0 flex-col overflow-hidden min-w-0 relative lg:h-[calc(100vh-68px)]`}
         >
-          {/* Book Title & Author Header Strip (replaces Document Overview) */}
-          <div className="flex items-center justify-between gap-4 max-w-[980px] w-full mx-auto mb-5">
-            <div className="min-w-0">
-              <h1
-                className="text-2xl sm:text-[30px] font-normal text-[#1E1729] leading-tight tracking-tight truncate"
-                style={{ fontFamily: FONT_FAMILIES.serif }}
-              >
-                {bookTitle}
-              </h1>
-              <p className="text-xs sm:text-sm text-[#7A7485] mt-0.5 truncate">
-                {bookAuthor}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsContentsOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF8FD] border border-[#E6E2EE] text-xs font-semibold text-[#1E1729] shadow-2xs transition-colors flex-shrink-0 cursor-pointer"
-            >
-              <List className="w-3.5 h-3.5 text-[#6E687A]" />
-              <span>Contents</span>
-            </button>
-          </div>
-
-          {/* Book Spread Stage */}
-          <div className="relative flex-1 flex items-center justify-center max-w-[1040px] w-full mx-auto my-2">
-            {/* Floating Left Page-Turn Button */}
-            {viewMode !== 'list' && (
+          {/* Scrollable Book Content Area */}
+          <div
+            onMouseMove={(e) => {
+              if (!isFocusOn) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              setFocusRulerY(e.clientY - rect.top + e.currentTarget.scrollTop);
+            }}
+            className="flex-1 min-h-0 overflow-y-auto book-viewer-scroll px-3 sm:px-6 lg:px-10 pt-2 sm:pt-3 pb-4 relative"
+          >
+            {isFocusOn && (
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-x-3 sm:inset-x-8 h-12 rounded-xl border z-20 transition-transform duration-75 ${isDark
+                  ? 'bg-[#4B3AE8]/15 border-[#6C5CE7]/40'
+                  : 'bg-[#4B3AE8]/[0.08] border-[#4B3AE8]/25'
+                  }`}
+                style={{ top: `${Math.max(16, focusRulerY - 24)}px` }}
+              />
+            )}
+            {/* Compact Contents Action */}
+            <div className="flex justify-end max-w-[920px] w-full mx-auto mb-2">
               <button
                 type="button"
-                disabled={!canGoPrev}
-                onClick={goPrev}
-                aria-label="Previous spread"
-                className="hidden sm:flex absolute left-0 xl:-left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white border border-[#E6E2EE] shadow-md items-center justify-center text-[#1E1729] hover:bg-[#FAF8FD] disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
+                onClick={() => setIsContentsOpen(true)}
+                className={`inline-flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-xl border text-xs font-semibold shadow-2xs transition-colors flex-shrink-0 cursor-pointer ${isDark
+                  ? 'bg-[#181920] hover:bg-[#22242E] border-[#2A2B36] text-[#E8E8EE]'
+                  : 'bg-white hover:bg-[#F7F7FA] border-[#E5E5EA] text-[#141416]'
+                  }`}
               >
-                <ChevronLeft className="w-4 h-4" />
+                <List className={`w-3.5 h-3.5 ${isDark ? 'text-[#9A9AA6]' : 'text-[#64606E]'}`} />
+                <span>Contents</span>
               </button>
-            )}
+            </div>
 
-            {/* Layered Editorial Book Container */}
-            <div
-              className={`w-full max-w-[920px] ${
-                isTurning === 'next'
+            {/* Book Spread Stage */}
+            <div className="relative flex-1 flex items-center justify-center max-w-[1040px] w-full mx-auto my-2">
+              {/* Floating Left Page-Turn Button */}
+              {viewMode !== 'list' && (
+                <button
+                  type="button"
+                  disabled={!canGoPrev}
+                  onClick={goPrev}
+                  aria-label="Previous spread"
+                  className="hidden sm:flex absolute left-0 xl:-left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white border border-[#E5E5EA] shadow-md items-center justify-center text-[#141416] hover:bg-[#F7F7FA] disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              )}
+
+              {/* Clean White Book Container */}
+              <div
+                className={`w-full max-w-[920px] ${isTurning === 'next'
                   ? 'book-flip-next'
                   : isTurning === 'prev'
-                  ? 'book-flip-prev'
-                  : ''
-              }`}
-              style={!isRealPdfMode ? { transform: `scale(${zoom / 100})`, transformOrigin: 'top center' } : undefined}
-            >
-              {pdfLoading ? (
-                <div className="rounded-xl bg-white border border-[#E8E3ED] shadow-[0_18px_44px_rgba(40,26,62,0.10)] min-h-[520px] flex flex-col items-center justify-center gap-3 p-10">
-                  <Loader2 className="w-7 h-7 animate-spin text-[#5B44A8]" />
-                  <p className="text-sm font-semibold text-[#1E1729]">Loading PDF document...</p>
-                  <p className="text-xs text-[#7A7485]">Preparing crisp page rendering from secure storage</p>
-                </div>
-              ) : pdfError ? (
-                <div className="rounded-xl bg-white border border-[#E8E3ED] shadow-[0_18px_44px_rgba(40,26,62,0.10)] min-h-[420px] flex flex-col items-center justify-center gap-3 p-10 text-center">
-                  <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
-                    <AlertCircle className="w-5 h-5" />
+                    ? 'book-flip-prev'
+                    : ''
+                  }`}
+              >
+                {pdfLoading ? (
+                  <div className="rounded-xl bg-white border border-[#E5E5EA] shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[360px] sm:min-h-[520px] flex flex-col items-center justify-center gap-3 p-8 sm:p-10">
+                    <Loader2 className="w-7 h-7 animate-spin text-[#4B3AE8]" />
+                    <p className="text-sm font-semibold text-[#141416]">Loading PDF document...</p>
+                    <p className="text-xs text-[#8A8692]">Preparing crisp page rendering from secure storage</p>
                   </div>
-                  <p className="text-sm font-bold text-[#1E1729]">Could not open PDF</p>
-                  <p className="text-xs text-[#6E687A] max-w-sm">{pdfError}</p>
-                  <button
-                    type="button"
-                    onClick={onBack}
-                    className="mt-2 px-4 py-2 rounded-full bg-[#2E1D44] hover:bg-[#221433] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Return to Library
-                  </button>
-                </div>
-              ) : viewMode === 'list' ? (
-                <div className="space-y-4 max-h-[680px] overflow-y-auto pr-1">
-                  {Array.from({ length: totalPagesCount }, (_, idx) => {
-                    const pNum = idx + 1;
-                    return (
-                      <div
-                        key={pNum}
-                        className="rounded-xl bg-white border border-[#E8E3ED] shadow-sm overflow-hidden"
-                      >
-                        {isRealPdfMode ? (
-                          <div className="p-3 sm:p-5">
-                            <PdfPageCanvas
-                              pdfDoc={pdfDoc}
-                              pageNumber={pNum}
-                              zoom={zoom}
-                              lazy
-                              priority={
-                                pNum <= 2
-                                  ? RENDER_PRIORITY.INITIAL_TWO
-                                  : Math.abs(pNum - activePageNum) <= 1
-                                  ? RENDER_PRIORITY.VISIBLE
-                                  : Math.abs(pNum - activePageNum) <= 3
-                                  ? RENDER_PRIORITY.NEARBY
-                                  : RENDER_PRIORITY.BACKGROUND
-                              }
-                              onPageText={handlePageText}
-                              onPageRendered={handlePageRendered}
-                            />
-                            <div className="pt-3 text-center text-[11px] font-medium text-[#7A7485] tabular-nums">
-                              {String(pNum).padStart(2, '0')}
+                ) : pdfError ? (
+                  <div className="rounded-xl bg-white border border-[#E5E5EA] shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[340px] sm:min-h-[420px] flex flex-col items-center justify-center gap-3 p-8 sm:p-10 text-center">
+                    <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+                      <AlertCircle className="w-5 h-5" />
+                    </div>
+                    <p className="text-sm font-bold text-[#141416]">Could not open PDF</p>
+                    <p className="text-xs text-[#64606E] max-w-sm">{pdfError}</p>
+                    <button
+                      type="button"
+                      onClick={onBack}
+                      className="mt-2 px-4 py-2 rounded-full bg-[#141416] hover:bg-[#27272D] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Return to Library
+                    </button>
+                  </div>
+                ) : viewMode === 'list' ? (
+                  <div className="space-y-4">
+                    {Array.from({ length: totalPagesCount }, (_, idx) => {
+                      const pNum = idx + 1;
+                      return (
+                        <div
+                          key={pNum}
+                          className={`rounded-xl border shadow-sm overflow-hidden ${isDark ? 'bg-[#181920] border-[#2A2B36]' : 'bg-white border-[#E5E5EA]'
+                            }`}
+                        >
+                          {isRealPdfMode ? (
+                            <div className="p-2.5 sm:p-5">
+                              {reflowPdfText && pageTexts[pNum] ? (
+                                <div
+                                  className={`px-2 sm:px-4 py-2 select-text whitespace-pre-wrap ${isDark ? 'text-[#E5E7EB]' : 'text-[#141416]'}`}
+                                  style={{
+                                    fontFamily: FONT_FAMILIES[fontKey] || FONT_FAMILIES.serif,
+                                    fontSize: `${Math.round(fontSize * (zoom / 100) * 10) / 10}px`,
+                                    lineHeight,
+                                  }}
+                                >
+                                  {pageTexts[pNum]}
+                                </div>
+                              ) : (
+                                <PdfPageCanvas
+                                  pdfDoc={pdfDoc}
+                                  pageNumber={pNum}
+                                  zoom={Math.round(zoom * (fontSize / 15))}
+                                  lazy
+                                  darkMode={isDark}
+                                  pauseResize={isResizingAssistant}
+                                  priority={
+                                    pNum <= 2
+                                      ? RENDER_PRIORITY.INITIAL_TWO
+                                      : Math.abs(pNum - activePageNum) <= 1
+                                      ? RENDER_PRIORITY.VISIBLE
+                                      : Math.abs(pNum - activePageNum) <= 3
+                                      ? RENDER_PRIORITY.NEARBY
+                                      : RENDER_PRIORITY.BACKGROUND
+                                  }
+                                  onPageText={handlePageText}
+                                  onPageRendered={handlePageRendered}
+                                />
+                              )}
+                              <div className="pt-3 text-center text-[11px] font-medium text-[#8A8692] tabular-nums">
+                                {pNum}
+                              </div>
                             </div>
+                          ) : (
+                            renderPageContent(fallbackPages[idx], pNum, idx % 2 === 1)
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : viewMode === 'single' ? (
+                  <div
+                    className={`mx-auto max-w-[860px] w-full rounded-xl border shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[360px] sm:min-h-[600px] overflow-hidden ${isDark ? 'bg-[#181920] border-[#2A2B36]' : 'bg-white border-[#E5E5EA]'
+                      }`}
+                  >
+                    {isRealPdfMode ? (
+                      <div className="p-2 sm:p-3.5">
+                        {reflowPdfText && pageTexts[singlePageIndex + 1] ? (
+                          <div
+                            className={`px-2 sm:px-4 py-2 select-text whitespace-pre-wrap ${isDark ? 'text-[#E5E7EB]' : 'text-[#141416]'}`}
+                            style={{
+                              fontFamily: FONT_FAMILIES[fontKey] || FONT_FAMILIES.serif,
+                              fontSize: `${Math.round(fontSize * (zoom / 100) * 10) / 10}px`,
+                              lineHeight,
+                            }}
+                          >
+                            {pageTexts[singlePageIndex + 1]}
                           </div>
                         ) : (
-                          renderPageContent(fallbackPages[idx], pNum, idx % 2 === 1)
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : viewMode === 'single' ? (
-                <div className="mx-auto max-w-[680px] rounded-xl bg-white border border-[#E8E3ED] shadow-[0_18px_40px_rgba(40,26,62,0.10)] min-h-[520px] overflow-hidden">
-                  {isRealPdfMode ? (
-                    <div className="p-3 sm:p-5">
-                      <PdfPageCanvas
-                        pdfDoc={pdfDoc}
-                        pageNumber={singlePageIndex + 1}
-                        zoom={zoom}
-                        priority={RENDER_PRIORITY.VISIBLE}
-                        onPageText={handlePageText}
-                        onPageRendered={handlePageRendered}
-                      />
-                      <div className="pt-3 text-center text-[11px] font-medium text-[#7A7485] tabular-nums">
-                        {String(singlePageIndex + 1).padStart(2, '0')}
-                      </div>
-                    </div>
-                  ) : (
-                    renderPageContent(
-                      fallbackPages[singlePageIndex],
-                      singlePageIndex + 1,
-                      singlePageIndex % 2 === 1
-                    )
-                  )}
-                </div>
-              ) : (
-                /* Default: Two-page Book Spread with layered paper edges */
-                <div className="relative">
-                  {/* Subtle layered paper stack under book */}
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-1.5 -bottom-1.5 h-4 rounded-b-xl bg-[#E7E2EE] border border-[#D8D1E2]"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-3 -bottom-3 h-4 rounded-b-xl bg-[#DDD7E6]/70"
-                  />
-
-                  <div className="relative grid grid-cols-1 md:grid-cols-2 rounded-xl overflow-hidden bg-white border border-[#E8E3ED] shadow-[0_18px_44px_rgba(40,26,62,0.10)] min-h-[500px] sm:min-h-[540px]">
-                    {/* Center spine shading */}
-                    <div
-                      aria-hidden="true"
-                      className="hidden md:block pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-10 z-10 bg-gradient-to-r from-transparent via-[#2A1D3D]/[0.06] to-transparent"
-                    />
-                    <div className="border-b md:border-b-0 md:border-r border-[#EAE5F0] flex flex-col justify-between bg-[#FDFCFB]">
-                      {isRealPdfMode ? (
-                        <div className="flex flex-col justify-between h-full px-3 sm:px-5 py-4 sm:py-5">
-                          <div className="pb-2 mb-3 border-b border-[#EFEBF4] text-[10px] font-semibold tracking-[0.14em] uppercase text-[#7A7485] truncate">
-                            {bookTitle}
-                          </div>
                           <PdfPageCanvas
                             pdfDoc={pdfDoc}
-                            pageNumber={leftPageNum}
-                            zoom={zoom}
+                            pageNumber={singlePageIndex + 1}
+                            zoom={Math.round(zoom * (fontSize / 15))}
+                            darkMode={isDark}
+                            pauseResize={isResizingAssistant}
                             priority={RENDER_PRIORITY.VISIBLE}
                             onPageText={handlePageText}
                             onPageRendered={handlePageRendered}
-                            className="bg-[#FDFCFB]"
                           />
-                          <div className="pt-3 text-center text-[11px] font-medium text-[#7A7485] tabular-nums">
-                            {String(leftPageNum).padStart(2, '0')}
-                          </div>
+                        )}
+                        <div className="pt-3 text-center text-[11px] font-medium text-[#8A8692] tabular-nums">
+                          {singlePageIndex + 1}
                         </div>
-                      ) : (
-                        renderPageContent(fallbackPages[spreadIndex * 2], leftPageNum, false)
-                      )}
-                    </div>
-                    <div className="bg-white flex flex-col justify-between">
-                      {isRealPdfMode ? (
-                        spreadIndex * 2 + 2 <= totalPagesCount ? (
-                          <div className="flex flex-col justify-between h-full px-3 sm:px-5 py-4 sm:py-5 relative">
-                            <div className="pb-2 mb-3 border-b border-[#EFEBF4] text-[10px] font-semibold tracking-[0.14em] uppercase text-[#7A7485] truncate">
-                              {bookAuthor}
+                      </div>
+                    ) : (
+                      renderPageContent(
+                        fallbackPages[singlePageIndex],
+                        singlePageIndex + 1,
+                        singlePageIndex % 2 === 1
+                      )
+                    )}
+                  </div>
+                ) : (
+                  /* Default: Two-page Book Spread */
+                  <div className="relative">
+                    <div
+                      aria-hidden="true"
+                      className={`hidden sm:block absolute inset-x-1.5 -bottom-1.5 h-4 rounded-b-xl border ${isDark ? 'bg-[#1D1F28] border-[#2A2B36]' : 'bg-[#ECECF2] border-[#E0E0E8]'
+                        }`}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className={`hidden sm:block absolute inset-x-3 -bottom-3 h-4 rounded-b-xl ${isDark ? 'bg-[#15161D]' : 'bg-[#E2E2EA]/70'
+                        }`}
+                    />
+
+                    <div
+                      className={`relative grid grid-cols-2 rounded-xl overflow-hidden border shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[260px] sm:min-h-[480px] lg:min-h-[540px] ${isDark ? 'bg-[#181920] border-[#2A2B36]' : 'bg-white border-[#E5E5EA]'
+                        }`}
+                    >
+                      {/* Center spine shading */}
+                      <div
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-4 sm:w-10 z-10 bg-gradient-to-r from-transparent ${isDark ? 'via-black/35' : 'via-[#141416]/[0.04]'
+                          } to-transparent`}
+                      />
+                      <div
+                        className={`border-r flex flex-col justify-between min-w-0 ${isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
+                          }`}
+                      >
+                        {isRealPdfMode ? (
+                          <div className="flex flex-col justify-between h-full px-1.5 sm:px-5 py-2.5 sm:py-5">
+                            <div
+                              className={`pb-1.5 sm:pb-2 mb-2 sm:mb-3 border-b text-[9px] sm:text-[10px] font-semibold tracking-[0.14em] uppercase truncate ${isDark ? 'border-[#2A2B36] text-[#9A9AA6]' : 'border-[#ECECF2] text-[#8A8692]'
+                                }`}
+                            >
+                              {bookTitle}
                             </div>
-                            <PdfPageCanvas
-                              pdfDoc={pdfDoc}
-                              pageNumber={rightPageNum}
-                              zoom={zoom}
-                              priority={RENDER_PRIORITY.VISIBLE}
-                              onPageText={handlePageText}
-                              onPageRendered={handlePageRendered}
-                              className="bg-white"
-                            />
-                            <div className="pt-3 text-center text-[11px] font-medium text-[#7A7485] tabular-nums">
-                              {String(rightPageNum).padStart(2, '0')}
+                            {reflowPdfText && pageTexts[leftPageNum] ? (
+                              <div
+                                className={`flex-1 px-1 sm:px-2 py-1 select-text whitespace-pre-wrap ${isDark ? 'text-[#E5E7EB]' : 'text-[#141416]'}`}
+                                style={{
+                                  fontFamily: FONT_FAMILIES[fontKey] || FONT_FAMILIES.serif,
+                                  fontSize: `clamp(10px, 2.6vw, ${Math.round(fontSize * (zoom / 100) * 10) / 10}px)`,
+                                  lineHeight,
+                                }}
+                              >
+                                {pageTexts[leftPageNum]}
+                              </div>
+                            ) : (
+                              <PdfPageCanvas
+                                pdfDoc={pdfDoc}
+                                pageNumber={leftPageNum}
+                                zoom={Math.round(zoom * (fontSize / 15))}
+                                darkMode={isDark}
+                                pauseResize={isResizingAssistant}
+                                priority={RENDER_PRIORITY.VISIBLE}
+                                onPageText={handlePageText}
+                                onPageRendered={handlePageRendered}
+                              />
+                            )}
+                            <div className="pt-2 sm:pt-3 text-center text-[10px] sm:text-[11px] font-medium text-[#8A8692] tabular-nums">
+                              {leftPageNum}
                             </div>
                           </div>
                         ) : (
-                          <div className="flex-1 flex items-center justify-center p-10 text-xs text-[#7A7485] italic">
-                            End of document
-                          </div>
-                        )
-                      ) : (
-                        renderPageContent(fallbackPages[spreadIndex * 2 + 1], rightPageNum, true)
-                      )}
+                          renderPageContent(fallbackPages[spreadIndex * 2], leftPageNum, false)
+                        )}
+                      </div>
+                      <div
+                        className={`flex flex-col justify-between min-w-0 ${isDark ? 'bg-[#181920]' : 'bg-white'
+                          }`}
+                      >
+                        {isRealPdfMode ? (
+                          spreadIndex * 2 + 2 <= totalPagesCount ? (
+                            <div className="flex flex-col justify-between h-full px-1.5 sm:px-5 py-2.5 sm:py-5 relative">
+                              <div
+                                className={`pb-1.5 sm:pb-2 mb-2 sm:mb-3 border-b text-[9px] sm:text-[10px] font-semibold tracking-[0.14em] uppercase truncate ${isDark ? 'border-[#2A2B36] text-[#9A9AA6]' : 'border-[#ECECF2] text-[#8A8692]'
+                                  }`}
+                              >
+                                {currentChapter.title}
+                              </div>
+                              {reflowPdfText && pageTexts[rightPageNum] ? (
+                                <div
+                                  className={`flex-1 px-1 sm:px-2 py-1 select-text whitespace-pre-wrap ${isDark ? 'text-[#E5E7EB]' : 'text-[#141416]'}`}
+                                  style={{
+                                    fontFamily: FONT_FAMILIES[fontKey] || FONT_FAMILIES.serif,
+                                    fontSize: `clamp(10px, 2.6vw, ${Math.round(fontSize * (zoom / 100) * 10) / 10}px)`,
+                                    lineHeight,
+                                  }}
+                                >
+                                  {pageTexts[rightPageNum]}
+                                </div>
+                              ) : (
+                                <PdfPageCanvas
+                                  pdfDoc={pdfDoc}
+                                  pageNumber={rightPageNum}
+                                  zoom={Math.round(zoom * (fontSize / 15))}
+                                  darkMode={isDark}
+                                  pauseResize={isResizingAssistant}
+                                  priority={RENDER_PRIORITY.VISIBLE}
+                                  onPageText={handlePageText}
+                                  onPageRendered={handlePageRendered}
+                                />
+                              )}
+                              <div className="pt-2 sm:pt-3 text-center text-[10px] sm:text-[11px] font-medium text-[#8A8692] tabular-nums">
+                                {rightPageNum}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex-1 flex items-center justify-center p-4 sm:p-10 text-xs text-[#8A8692] italic">
+                              End of document
+                            </div>
+                          )
+                        ) : (
+                          renderPageContent(fallbackPages[spreadIndex * 2 + 1], rightPageNum, true)
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
+              </div>
+
+              {/* Floating Right Page-Turn Button */}
+              {viewMode !== 'list' && (
+                <button
+                  type="button"
+                  disabled={!canGoNext}
+                  onClick={goNext}
+                  aria-label="Next spread"
+                  className="hidden sm:flex absolute right-0 xl:-right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#141416] hover:bg-[#27272D] text-white shadow-md items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               )}
             </div>
-
-            {/* Floating Right Page-Turn Button (Deep Plum) */}
-            {viewMode !== 'list' && (
-              <button
-                type="button"
-                disabled={!canGoNext}
-                onClick={goNext}
-                aria-label="Next spread"
-                className="hidden sm:flex absolute right-0 xl:-right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#2E1D44] hover:bg-[#221433] text-white shadow-md items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
           </div>
 
-          {/* Bottom Floating Control Pill + Reading Progress Bar */}
-          <div className="max-w-[920px] w-full mx-auto pt-6 space-y-5">
-            {/* Control Pill */}
-            <div className="flex justify-center">
-              <div className="inline-flex flex-wrap items-center justify-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 rounded-2xl bg-white border border-[#E6E2EE] shadow-sm text-xs text-[#564E63]">
-                {/* Pagination */}
-                <form
-                  className="inline-flex items-center gap-1.5 pr-2 sm:pr-3 border-r border-[#EAE5F0]"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    jumpToPage(pageInput);
-                  }}
-                >
-                  <span className="text-[#7A7485]">Page</span>
-                  <input
-                    type="text"
-                    value={pageInput}
-                    onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, ''))}
-                    onBlur={() => jumpToPage(pageInput)}
-                    className="w-9 text-center py-1 rounded-md border border-[#E4DCF3] bg-[#EFEAFB] text-[#5B44A8] font-semibold tabular-nums focus:outline-none focus:border-[#5B44A8]"
-                  />
-                  <span className="text-[#7A7485] tabular-nums">/ {totalPagesCount}</span>
-                </form>
-
-                {/* Zoom Controls */}
-                <div className="inline-flex items-center gap-1.5 px-1 sm:px-2 border-r border-[#EAE5F0]">
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.max(80, z - 10))}
-                    aria-label="Zoom out"
-                    className="p-1 rounded hover:bg-[#F5F2FA] text-[#564E63] cursor-pointer"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="w-10 text-center font-semibold text-[#1E1729] tabular-nums">
-                    {zoom}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.min(130, z + 10))}
-                    aria-label="Zoom in"
-                    className="p-1 rounded hover:bg-[#F5F2FA] text-[#564E63] cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* View Mode Toggles */}
-                <div className="inline-flex items-center gap-1 pl-1">
-                  {[
-                    { id: 'single', label: 'Single page', icon: File },
-                    { id: 'spread', label: 'Two-page spread', icon: Columns2 },
-                    { id: 'list', label: 'Continuous view', icon: AlignJustify },
-                  ].map((mode) => {
-                    const Icon = mode.icon;
-                    const active = viewMode === mode.id;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        onClick={() => setViewMode(mode.id)}
-                        title={mode.label}
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#EFEAFB] text-[#5B44A8]'
-                            : 'text-[#6E687A] hover:bg-[#F5F2FA] hover:text-[#1E1729]'
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Reading Progress Bar */}
-            <div className="flex items-center gap-3 text-[11px] font-semibold text-[#7A7485]">
-              <span className="tracking-[0.14em] uppercase whitespace-nowrap">
-                Reading progress
-              </span>
-              <div className="flex-1 h-1.5 rounded-full bg-[#E5E0EE] overflow-hidden">
+          {/* Pinned Bottom Control Pill + Reading Progress Bar */}
+          <div
+            className={`flex-shrink-0 w-full px-3 sm:px-6 lg:px-10 py-2.5 sm:py-3 border-t backdrop-blur-sm ${isDark
+              ? 'bg-[#0F1014]/95 border-[#262730]/80'
+              : 'bg-[#F7F8FA]/95 border-[#E5E5EA]/70'
+              }`}
+          >
+            <div className="max-w-[920px] w-full mx-auto space-y-2.5 sm:space-y-3">
+              {/* Control Pill */}
+              <div className="flex justify-center">
                 <div
-                  className="h-full bg-[#6250A4] rounded-full transition-all duration-300"
-                  style={{ width: `${progressPct}%` }}
-                />
+                  className={`inline-flex flex-wrap items-center justify-center gap-1 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-2xl border shadow-sm text-xs max-w-full ${isDark
+                    ? 'bg-[#181920] border-[#2A2B36] text-[#C4C4CE]'
+                    : 'bg-white border-[#E5E5EA] text-[#52525B]'
+                    }`}
+                >
+                  {/* Mobile Prev/Next buttons */}
+                  {viewMode !== 'list' && (
+                    <div
+                      className={`flex sm:hidden items-center gap-1 pr-2 border-r ${isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
+                        }`}
+                    >
+                      <button
+                        type="button"
+                        disabled={!canGoPrev}
+                        onClick={goPrev}
+                        aria-label="Previous page"
+                        className={`p-1.5 rounded-lg border disabled:opacity-35 ${isDark ? 'border-[#2A2B36] text-[#E8E8EE]' : 'border-[#E5E5EA] text-[#141416]'
+                          }`}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canGoNext}
+                        onClick={goNext}
+                        aria-label="Next page"
+                        className={`p-1.5 rounded-lg disabled:opacity-35 ${isDark ? 'bg-[#4B3AE8] text-white' : 'bg-[#141416] text-white'
+                          }`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Pagination */}
+                  <form
+                    className={`inline-flex items-center gap-1.5 pr-2 sm:pr-3 border-r ${isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
+                      }`}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      jumpToPage(pageInput);
+                    }}
+                  >
+                    <span className="text-[#8A8692]">Page</span>
+                    <input
+                      type="text"
+                      value={pageInput}
+                      onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, ''))}
+                      onBlur={() => jumpToPage(pageInput)}
+                      className={`w-9 text-center py-1 rounded-md border font-semibold tabular-nums focus:outline-none focus:border-[#4B3AE8] ${isDark
+                        ? 'border-[#2D2F3B] bg-[#1E2028] text-[#F3F4F6]'
+                        : 'border-[#E5E5EA] bg-white text-[#141416]'
+                        }`}
+                    />
+                    <span className="text-[#8A8692] tabular-nums">/ {totalPagesCount}</span>
+                  </form>
+
+                  {/* Zoom Controls */}
+                  <div
+                    className={`inline-flex items-center gap-1 sm:gap-1.5 px-1 sm:px-2 border-r ${isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
+                      }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setZoom((z) => Math.max(80, z - 10))}
+                      aria-label="Zoom out"
+                      className={`p-1 rounded cursor-pointer ${isDark ? 'hover:bg-[#242632] text-[#C4C4CE]' : 'hover:bg-[#F7F7FA] text-[#52525B]'
+                        }`}
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span
+                      className={`w-10 text-center font-semibold tabular-nums ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
+                        }`}
+                    >
+                      {zoom}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setZoom((z) => Math.min(130, z + 10))}
+                      aria-label="Zoom in"
+                      className={`p-1 rounded cursor-pointer ${isDark ? 'hover:bg-[#242632] text-[#C4C4CE]' : 'hover:bg-[#F7F7FA] text-[#52525B]'
+                        }`}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* View Mode Toggles */}
+                  <div className="inline-flex items-center gap-1 pl-1">
+                    {[
+                      { id: 'single', label: 'Single page', icon: File },
+                      ...(!isSimulatedMobile ? [{ id: 'spread', label: 'Two-page spread', icon: Columns2, desktopOnly: true }] : []),
+                      { id: 'list', label: 'Continuous view', icon: AlignJustify },
+                    ].map((mode) => {
+                      const Icon = mode.icon;
+                      const active = viewMode === mode.id;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => setViewMode(mode.id)}
+                          title={mode.label}
+                          className={`w-7 h-7 rounded-lg items-center justify-center transition-colors cursor-pointer ${mode.desktopOnly ? 'hidden sm:flex' : 'flex'
+                            } ${active
+                              ? isDark
+                                ? 'bg-[#2C2559] text-[#A594FF]'
+                                : 'bg-[#EFEBFD] text-[#4B3AE8]'
+                              : isDark
+                                ? 'text-[#9A9AA6] hover:bg-[#242632] hover:text-white'
+                                : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
+                            }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
-              <span className="whitespace-nowrap tabular-nums text-[#564E63]">
-                {progressPct}% complete
-              </span>
+
+              {/* Bottom Reading Progress Bar */}
+              <div className="flex items-center gap-3 text-[11px] font-semibold text-[#8A8692]">
+                <span className="tracking-[0.14em] uppercase whitespace-nowrap">
+                  Reading progress
+                </span>
+                <div className={`flex-1 h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-[#262730]' : 'bg-[#ECECF2]'}`}>
+                  <div
+                    className="h-full bg-[#4B3AE8] rounded-full transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <span className={`whitespace-nowrap tabular-nums ${isDark ? 'text-[#9A9AA6]' : 'text-[#64606E]'}`}>
+                  {progressPct}% complete
+                </span>
+              </div>
             </div>
           </div>
         </main>
 
-        {/* ── C. RIGHT SIDEBAR: READING ASSISTANT (~28% on desktop) ─────────── */}
+        {/* ── C. RIGHT SIDEBAR: READING ASSISTANT (Resizable on desktop) ─────────── */}
         <aside
-          className={`${
-            mobilePane === 'assistant' ? 'flex' : 'hidden'
-          } ${isCompact ? '' : 'lg:flex'} w-full lg:w-[330px] xl:w-[360px] flex-shrink-0 flex-col min-w-0 overflow-hidden bg-white border-t lg:border-t-0 lg:border-l border-[#E6E2EE] h-[calc(100vh-68px)] lg:sticky lg:top-[68px]`}
+          className={`${mobilePane === 'assistant' ? 'flex' : 'hidden'
+            } ${isCompact ? '' : 'lg:flex'} assistant-resizable-panel relative box-border w-full flex-shrink-0 flex-col min-w-0 border-t lg:border-t-0 lg:border-l h-[calc(100dvh-102px)] lg:h-[calc(100vh-68px)] lg:sticky lg:top-[68px] ${isDark ? 'bg-[#16171D] border-[#262730]' : 'bg-white border-[#E5E5EA]'
+            }`}
         >
-          {/* Deep Plum Gradient Assistant Header Card */}
-          <div className="p-4 pb-2">
-            <div className="rounded-2xl bg-gradient-to-br from-[#2B1B40] via-[#34214D] to-[#261739] text-white p-4 shadow-sm">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <div className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#C9BCE0]">
-                  <Sparkles className="w-3 h-3 text-[#C9BCE0]" />
-                  <span>NeuroReader AI</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    title="New conversation"
-                    onClick={() => setMessages([])}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-medium text-white transition-colors cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>New</span>
-                  </button>
-                  <button
-                    type="button"
-                    title="Reset sample conversation"
-                    onClick={() =>
-                      setMessages([
-                        {
-                          id: `reset-${Date.now()}`,
-                          role: 'assistant',
-                          page: activePageNum,
-                          body: [
-                            `Ready to help with ${bookTitle} on pages ${leftPageNum}–${rightPageNum}. Choose a quick action or ask anything below.`,
-                          ],
-                        },
-                      ])
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-medium text-white transition-colors cursor-pointer"
-                  >
-                    <History className="w-3 h-3" />
-                    <span>History</span>
-                  </button>
-                </div>
-              </div>
-
+          {/* Invisible 8px Resize Grab Area over left border (desktop >=1024px only) */}
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label="Resize reading assistant panel"
+            aria-valuemin={MIN_ASSISTANT_WIDTH}
+            aria-valuemax={typeof window !== 'undefined' ? Math.max(MIN_ASSISTANT_WIDTH, Math.floor(window.innerWidth * 0.5)) : 640}
+            aria-valuenow={assistantAriaWidth}
+            onPointerDown={handleResizePointerDown}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={finishAssistantResize}
+            onPointerCancel={finishAssistantResize}
+            onDoubleClick={handleResizeDoubleClick}
+            onKeyDown={handleResizeKeyDown}
+            className="hidden lg:block assistant-resize-handle absolute top-0 bottom-0 -left-1 w-2 z-30 cursor-col-resize focus:outline-none"
+          />
+          <div className="flex-1 min-h-0 flex flex-col min-w-0 overflow-hidden">
+          {/* Assistant Header */}
+          <div className={`box-border min-w-0 px-6 pt-4 sm:pt-5 pb-3.5 border-b ${isDark ? 'border-[#262730]' : 'border-[#ECECF2]'}`}>
+            <div className="flex items-center justify-between gap-2 min-w-0">
               <h2
                 className="text-xl font-normal text-white leading-tight"
                 style={{ fontFamily: FONT_FAMILIES.serif }}
               >
                 Reading assistant
               </h2>
-              <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11.5px] text-[#D8CEE8] max-w-full">
-                <BookOpen className="w-3.5 h-3.5 text-[#C9BCE0] flex-shrink-0" />
-                <span className="truncate">
-                  {bookTitle} · pages {viewMode === 'single' ? activePageNum : `${leftPageNum}–${rightPageNum}`}
-                </span>
+              <div className="flex items-center gap-1 flex-shrink-0">
+                <button
+                  type="button"
+                  title="New conversation"
+                  onClick={() => setMessages([])}
+                  className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${isDark ? 'text-[#9A9AA6] hover:bg-[#22242E] hover:text-white' : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
+                    }`}
+                >
+                  New
+                </button>
+                <button
+                  type="button"
+                  title="Reset sample conversation"
+                  onClick={() =>
+                    setMessages([
+                      {
+                        id: `reset-${Date.now()}`,
+                        role: 'assistant',
+                        page: activePageNum,
+                        body: [
+                          `Ready to help with ${bookTitle} on pages ${leftPageNum}–${rightPageNum}. Choose a quick action or ask anything below.`,
+                        ],
+                      },
+                    ])
+                  }
+                  className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${isDark ? 'text-[#9A9AA6] hover:bg-[#22242E] hover:text-white' : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
+                    }`}
+                >
+                  History
+                </button>
               </div>
             </div>
           </div>
@@ -1346,7 +1694,10 @@ export default function ReaderView({
                     onClick={() =>
                       sendAssistantMessage(action.prompt, action.useQuote ? highlightedText : '')
                     }
-                    className="text-left px-3 py-2.5 rounded-xl bg-white hover:bg-[#FAF8FD] border border-[#E6E2EE] hover:border-[#CFC3EA] transition-colors cursor-pointer"
+                    className={`box-border min-w-0 text-left px-3 py-2.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer break-words ${isDark
+                      ? 'bg-[#1E2028] border-[#2D2F3B] text-[#E8E8EE] hover:border-[#6C5CE7] hover:text-[#A594FF]'
+                      : 'bg-white border-[#E5E5EA] text-[#141416] hover:border-[#4B3AE8] hover:text-[#4B3AE8]'
+                      }`}
                   >
                     <p className="text-xs font-semibold text-[#1E1729]">{action.title}</p>
                     <p className="text-[10.5px] text-[#7A7485] mt-0.5">{action.subtitle}</p>
@@ -1362,7 +1713,12 @@ export default function ReaderView({
               </div>
 
               {messages.length === 0 ? (
-                <div className="p-4 rounded-xl bg-[#FAF9FC] border border-[#ECE8F2] text-xs text-[#6E687A]">
+                <div
+                  className={`p-4 rounded-xl border text-xs ${isDark
+                    ? 'bg-[#1E2028] border-[#2D2F3B] text-[#9A9AA6]'
+                    : 'bg-[#F7F8FA] border-[#E5E5EA] text-[#64606E]'
+                    }`}
+                >
                   Select text on the page or tap a quick action above to start a conversation.
                 </div>
               ) : (
@@ -1371,32 +1727,38 @@ export default function ReaderView({
                     return (
                       <div
                         key={msg.id}
-                        className="space-y-2"
+                        className="space-y-3"
                       >
-                        <div className="rounded-xl bg-[#FAF9FC] border border-[#ECE8F2] p-3 space-y-1">
-                          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#7A7485]">
-                            <Quote className="w-3 h-3" />
-                            <span>Page {msg.page}</span>
-                          </div>
+                        <div className="space-y-1">
                           <p
-                            className="text-xs italic text-[#4E465B] leading-relaxed"
+                            className={`text-xs italic leading-relaxed ${isDark ? 'text-[#B5B5C2]' : 'text-[#52525B]'
+                              }`}
                             style={{ fontFamily: FONT_FAMILIES.serif }}
                           >
                             &ldquo;{msg.excerpt}&rdquo;
                           </p>
+                          <p className="text-[11px] text-[#8A8692]">Page {msg.page}</p>
                         </div>
-                        <div className="flex justify-end">
-                          <div className="rounded-2xl rounded-tr-sm bg-[#EFEAFB] px-3.5 py-2 text-xs font-semibold text-[#2E1D44] max-w-[88%]">
-                            {msg.prompt}
+                        {msg.prompt && (
+                          <div className="flex justify-end">
+                            <div
+                              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs font-medium ${isDark ? 'bg-[#27224E] text-[#F3F4F6]' : 'bg-[#EFEBFD] text-[#141416]'
+                                }`}
+                            >
+                              {msg.prompt}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     );
                   }
                   if (msg.role === 'user') {
                     return (
                       <div key={msg.id} className="flex justify-end">
-                        <div className="rounded-2xl rounded-tr-sm bg-[#EFEAFB] px-3.5 py-2 text-xs font-semibold text-[#2E1D44] max-w-[88%]">
+                        <div
+                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs font-medium ${isDark ? 'bg-[#27224E] text-[#F3F4F6]' : 'bg-[#EFEBFD] text-[#141416]'
+                            }`}
+                        >
                           {msg.text}
                         </div>
                       </div>
@@ -1418,7 +1780,8 @@ export default function ReaderView({
                       <button
                         type="button"
                         onClick={() => jumpToPage(msg.page)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F0FA] hover:bg-[#EAE3F7] border border-[#E4DCF3] text-[#5B44A8] text-[11px] font-semibold transition-colors cursor-pointer"
+                        className={`text-[11px] font-medium hover:underline cursor-pointer ${isDark ? 'text-[#A594FF]' : 'text-[#4B3AE8]'
+                          }`}
                       >
                         <FileText className="w-3 h-3" />
                         <span>Page {msg.page}</span>
@@ -1434,7 +1797,8 @@ export default function ReaderView({
           {/* Bottom Composer */}
           <div className="p-4 border-t border-[#E6E2EE] bg-white space-y-2">
             <form
-              className="flex items-center gap-2 p-1.5 pl-3.5 rounded-2xl bg-white border border-[#E6E2EE] focus-within:border-[#5B44A8] transition-colors"
+              className={`box-border flex items-center gap-2 min-w-0 p-1.5 pl-3.5 rounded-2xl border focus-within:border-[#4B3AE8] transition-colors ${isDark ? 'bg-[#1E2028] border-[#2D2F3B]' : 'bg-[#F7F8FA] border-[#E5E5EA]'
+                }`}
               onSubmit={(e) => {
                 e.preventDefault();
                 sendAssistantMessage(chatInput);
@@ -1445,7 +1809,8 @@ export default function ReaderView({
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder="Ask anything about this book..."
-                className="flex-1 text-xs text-[#1E1729] placeholder-[#948EA1] bg-transparent focus:outline-none"
+                className={`flex-1 text-xs placeholder-[#8A8692] bg-transparent focus:outline-none min-w-0 ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
+                  }`}
               />
               <button
                 type="submit"
@@ -1460,6 +1825,7 @@ export default function ReaderView({
             <p className="text-[10px] text-center text-[#7A7485]">
               AI can make mistakes. Check important details in the book.
             </p>
+          </div>
           </div>
         </aside>
       </div>
@@ -1563,11 +1929,10 @@ export default function ReaderView({
                         setSinglePageIndex(ch.left - 1);
                         setIsContentsOpen(false);
                       }}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#EFEAFB] border-[#D0C3EE] text-[#5B44A8]'
-                          : 'bg-white border-[#E6E2EE] text-[#564E63] hover:bg-[#FAF8FD]'
-                      }`}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${active
+                        ? 'bg-[#EFEBFD] border-[#CFC7F8] text-[#4B3AE8]'
+                        : 'bg-white border-[#E5E5EA] text-[#52525B] hover:bg-[#F7F7FA]'
+                        }`}
                     >
                       {ch.left}–{ch.right}
                     </button>

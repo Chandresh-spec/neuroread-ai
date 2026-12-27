@@ -26,8 +26,14 @@ export default function AccountDrawer({
   onSelectItem,
   onSignOut,
   returnFocusRef,
-  savedCount = 6,
-  highlightsCount = 48,
+  savedCount = 0,
+  highlightsCount = 0,
+  booksReadCount = 0,
+  storageUsedBytes = 0,
+  storageQuotaMb = 200,
+  planLabel = 'Free plan',
+  readAloudOn = true,
+  onToggleReadAloud,
   onUpgradePremium,
   accessibilityState,
   onChangeAccessibility,
@@ -43,6 +49,12 @@ export default function AccountDrawer({
       returnFocusRef={returnFocusRef}
       savedCount={savedCount}
       highlightsCount={highlightsCount}
+      booksReadCount={booksReadCount}
+      storageUsedBytes={storageUsedBytes}
+      storageQuotaMb={storageQuotaMb}
+      planLabel={planLabel}
+      readAloudOn={readAloudOn}
+      onToggleReadAloud={onToggleReadAloud}
       onUpgradePremium={onUpgradePremium}
       accessibilityState={accessibilityState}
       onChangeAccessibility={onChangeAccessibility}
@@ -58,13 +70,12 @@ function ToggleSwitch({ checked, onChange, label }) {
       aria-checked={checked}
       aria-label={label}
       onClick={onChange}
-      className={`relative inline-flex h-6 w-10 flex-shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8] ${
-        checked ? 'bg-[#4B3AE8]' : 'bg-[#D6D2E2]'
-      }`}
+      className="relative inline-flex h-[24px] w-[42px] flex-shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B35DB]"
+      style={{ backgroundColor: checked ? '#4B35DB' : '#D5D3DF' }}
     >
       <span
-        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
-          checked ? 'translate-x-[19px]' : 'translate-x-[3px]'
+        className={`inline-block h-[20px] w-[20px] transform rounded-full bg-white shadow-xs transition-transform ${
+          checked ? 'translate-x-[20px]' : 'translate-x-[2px]'
         }`}
       />
     </button>
@@ -80,21 +91,31 @@ function AccountDrawerPanel({
   returnFocusRef,
   savedCount,
   highlightsCount,
+  booksReadCount,
+  storageUsedBytes,
+  storageQuotaMb,
+  planLabel,
+  readAloudOn,
+  onToggleReadAloud,
   onUpgradePremium,
   accessibilityState,
   onChangeAccessibility,
 }) {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [readAloudOn, setReadAloudOn] = useState(true);
-  const [darkModeOn, setDarkModeOn] = useState(
-    () => accessibilityState?.readerTheme === 'dark'
-  );
   const drawerRef = useRef(null);
   const closeButtonRef = useRef(null);
   const capturedTriggerRef = useRef(null);
 
   const isDyslexicOn = accessibilityState?.fontMode === 'dyslexic';
-  const isFocusOn = !!accessibilityState?.focusMode;
+
+  const usedMb = storageUsedBytes / (1024 * 1024);
+  const storagePct = Math.min(100, Math.round((usedMb / Math.max(1, storageQuotaMb)) * 100));
+  const storageUsedLabel =
+    storageUsedBytes <= 0
+      ? '0 MB used'
+      : usedMb >= 1
+        ? `${usedMb.toFixed(1)} MB used`
+        : `${Math.max(1, Math.round(storageUsedBytes / 1024))} KB used`;
 
   const closeAndRestoreFocus = useCallback(() => {
     const target = returnFocusRef?.current || capturedTriggerRef.current;
@@ -151,36 +172,79 @@ function AccountDrawerPanel({
       id: 'highlights',
       label: 'Highlights',
       subtitle: 'Notes and quotes you saved',
-      icon: Pencil,
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#333" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 20h16M6 15l9.5-9.5 3 3L9 18H6z" />
+        </svg>
+      ),
     },
     {
       id: 'saved-books',
       label: 'Saved books',
-      icon: Bookmark,
-      count: savedCount,
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#333" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 4h12v16l-6-4-6 4z" />
+        </svg>
+      ),
     },
     {
       id: 'library',
       label: 'Purchases and rentals',
-      subtitle: '2 rentals expire soon',
-      icon: Receipt,
+      subtitle: 'Your library books and rentals',
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#333" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />
+        </svg>
+      ),
     },
   ];
 
   const accountMenuItems = [
-    { id: 'edit-profile', label: 'Edit profile', icon: User },
+    {
+      id: 'edit-profile',
+      label: 'Edit profile',
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#333" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21c1-4.5 4-6 8-6s7 1.5 8 6" />
+        </svg>
+      ),
+    },
     {
       id: 'accessibility',
       label: 'Accessibility settings',
       subtitle: 'Fonts, colours, spacing',
-      icon: Accessibility,
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#333" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="4.5" r="1.5" />
+          <path d="M4 8l8 1.5L20 8M12 9.5V14l-4 7M12 14l4 7" />
+        </svg>
+      ),
     },
-    { id: 'settings', label: 'Settings', icon: Settings },
-    { id: 'help', label: 'Help and support', icon: HelpCircle },
+    {
+      id: 'settings',
+      label: 'Settings',
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#333" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+          <circle cx="15" cy="7" r="2" />
+          <circle cx="9" cy="17" r="2" />
+        </svg>
+      ),
+    },
+    {
+      id: 'help',
+      label: 'Help and support',
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#333" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01" />
+        </svg>
+      ),
+    },
   ];
 
   const renderMenuRow = (item) => {
-    const Icon = item.icon;
     const targetId = item.navTarget || item.id;
     const isActive = activeItem === item.id;
 
@@ -190,36 +254,19 @@ function AccountDrawerPanel({
           type="button"
           onClick={() => onSelectItem(targetId)}
           aria-current={isActive ? 'page' : undefined}
-          className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#4B3AE8] ${
-            isActive ? 'bg-[#F5F3FF]' : 'hover:bg-[#F7F6FB]'
-          }`}
+          className="w-full py-3 px-1 flex items-center gap-3.5 text-left bg-white hover:bg-[#FAFAFC] rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#4B35DB]"
         >
-          <span className="w-9 h-9 rounded-xl bg-[#EFEBFD] text-[#4B3AE8] flex items-center justify-center flex-shrink-0">
-            <Icon className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
+          <span className="w-[20px] h-[20px] flex items-center justify-center flex-shrink-0">
+            {item.icon}
           </span>
 
-          <div className="flex-1 min-w-0">
-            <span
-              className={`block text-[13.5px] font-bold leading-snug ${
-                isActive ? 'text-[#4B3AE8]' : 'text-[#141416]'
-              }`}
-            >
-              {item.label}
-            </span>
-            {item.subtitle && (
-              <span className="block text-[11px] text-[#7A7585] truncate mt-0.5">
-                {item.subtitle}
-              </span>
-            )}
-          </div>
+          <span className="flex-1 min-w-0 text-[15px] font-medium text-[#151515] leading-snug truncate">
+            {item.label}
+          </span>
 
-          {typeof item.count === 'number' && (
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#EFEBFD] text-[#4B3AE8]">
-              {item.count}
-            </span>
-          )}
-
-          <ChevronRight className="w-4 h-4 text-[#8B8598] flex-shrink-0" aria-hidden="true" />
+          <span className="text-[18px] leading-none text-[#999999] flex-shrink-0" aria-hidden="true">
+            ›
+          </span>
         </button>
       </li>
     );
@@ -227,7 +274,7 @@ function AccountDrawerPanel({
 
   return (
     <div
-      className="fixed inset-x-0 top-0 bottom-16 md:bottom-0 z-50 flex justify-end bg-black/40 backdrop-fade-in"
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-fade-in"
       onClick={closeAndRestoreFocus}
     >
       <aside
@@ -238,20 +285,10 @@ function AccountDrawerPanel({
         onClick={(e) => e.stopPropagation()}
         className="w-full sm:w-[360px] h-full min-h-0 overflow-hidden bg-white border-l border-[#EAE6F0] flex flex-col drawer-slide-in shadow-2xl"
       >
-        {/* Top Bar: Back + Close */}
-        <div className="px-4 pt-3 pb-1 flex items-center justify-between flex-shrink-0">
+        {/* Top Bar: Close */}
+        <div className="px-4 pt-3 pb-1 flex items-center justify-end flex-shrink-0">
           <button
             ref={closeButtonRef}
-            type="button"
-            onClick={closeAndRestoreFocus}
-            aria-label="Back"
-            className="inline-flex items-center gap-1.5 px-2 py-1.5 text-sm font-medium text-[#4B4754] hover:text-[#141416] hover:bg-[#F5F3F9] rounded-lg transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Back</span>
-          </button>
-
-          <button
             type="button"
             onClick={closeAndRestoreFocus}
             aria-label="Close account menu"
@@ -262,62 +299,43 @@ function AccountDrawerPanel({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6 space-y-5">
-          {/* Identity Header */}
-          <div className="flex items-center gap-3.5 pt-1">
-            <div className="p-0.5 rounded-full ring-2 ring-[#4B3AE8]">
-              <UserAvatar
-                name={profile.displayName}
-                src={profile.avatarUrl}
-                sizeClass="w-14 h-14 flex-shrink-0"
-                textClass="text-lg font-extrabold"
-                ringClass=""
-              />
-            </div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6 space-y-4">
+          {/* Centered Identity Header */}
+          <div className="flex flex-col items-center text-center pt-1">
+            <UserAvatar
+              name={profile.displayName}
+              src={profile.avatarUrl}
+              sizeClass="w-16 h-16 flex-shrink-0"
+              textClass="text-xl font-extrabold"
+              ringClass=""
+            />
 
-            <div className="min-w-0 flex-1">
-              <p
-                id="account-drawer-name"
-                className="text-lg font-extrabold text-[#111115] leading-tight truncate"
-              >
-                {profile.displayName}
-              </p>
-              <p className="text-xs text-[#686472] truncate mt-0.5">{profile.email}</p>
-              <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full bg-[#F3F1FA] text-[11px] font-semibold text-[#524E5B]">
-                Free plan
-              </span>
-            </div>
+            <p
+              id="account-drawer-name"
+              className="font-editorial text-[22px] font-bold text-[#141416] leading-tight mt-3 truncate max-w-full"
+            >
+              {profile.displayName}
+            </p>
+            <p className="text-xs text-[#6B7280] truncate mt-0.5 max-w-full">
+              {profile.email} · {planLabel}
+            </p>
           </div>
 
-          {/* 2-Card Stats Row */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl bg-[#F7F6FB] py-2.5 px-3 text-center">
-              <div className="text-base font-extrabold text-[#141416] leading-tight">12</div>
-              <div className="text-[11px] font-medium text-[#736E7D] mt-0.5">Books read</div>
-            </div>
-            <div className="rounded-xl bg-[#F7F6FB] py-2.5 px-3 text-center">
-              <div className="text-base font-extrabold text-[#141416] leading-tight">
-                {highlightsCount}
-              </div>
-              <div className="text-[11px] font-medium text-[#736E7D] mt-0.5">Highlights</div>
-            </div>
-          </div>
-
-          {/* PDF Storage Upgrade Card */}
-          <div className="rounded-2xl bg-gradient-to-br from-[#5240EE] to-[#4232D8] p-4 text-white shadow-md">
-            <h3 className="text-sm font-extrabold leading-snug">PDF storage</h3>
-            <p className="text-[11.5px] text-white/85 leading-relaxed mt-1">
+          {/* Dark PDF Storage Card */}
+          <div className="rounded-2xl bg-[#161521] p-4 text-white">
+            <h3 className="text-sm font-bold leading-snug">PDF storage</h3>
+            <p className="text-[11.5px] text-white/75 leading-relaxed mt-1">
               Upload more PDFs and sync them on every device with Premium.
             </p>
 
             {/* Progress Bar */}
-            <div className="mt-3.5 h-1.5 w-full rounded-full bg-white/25 overflow-hidden">
-              <div className="h-full rounded-full bg-[#F7C948]" style={{ width: '74%' }} />
+            <div className="mt-3.5 h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+              <div className="h-full rounded-full bg-[#4B35DB]" style={{ width: `${storagePct}%` }} />
             </div>
 
-            <div className="flex items-center justify-between text-[11px] font-medium text-white/90 mt-1.5">
-              <span>148 MB used</span>
-              <span>200 MB total</span>
+            <div className="flex items-center justify-between text-[11px] font-semibold text-white/90 mt-1.5">
+              <span>{storageUsedLabel}</span>
+              <span>{storageQuotaMb} MB total</span>
             </div>
 
             <button
@@ -326,95 +344,79 @@ function AccountDrawerPanel({
                 onClose();
                 onUpgradePremium?.();
               }}
-              className="mt-3.5 w-full py-2.5 px-3 rounded-xl bg-white hover:bg-[#F5F3FF] text-[#4B3AE8] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+              className="mt-3.5 w-full py-2.5 px-3 rounded-xl bg-white hover:bg-[#F5F3FF] text-[#4B35DB] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <Crown className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Upgrade to Premium</span>
             </button>
           </div>
 
-          {/* Reading Section */}
-          <div>
-            <p className="px-1 text-[11px] font-semibold text-[#7A7585] mb-1.5">Reading</p>
-            <ul className="space-y-0.5">{readingMenuItems.map(renderMenuRow)}</ul>
+          {/* 3-Column Reading Shortcuts */}
+          <div className="grid grid-cols-3 divide-x divide-[#EFECE6] py-2 border-b border-[#EFECE6]">
+            {[
+              { id: 'highlights', label: 'Highlights', icon: readingMenuItems[0].icon },
+              { id: 'saved-books', label: 'Saved books', icon: readingMenuItems[1].icon },
+              { id: 'library', label: 'Purchases', icon: readingMenuItems[2].icon },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectItem(item.id)}
+                className="flex flex-col items-center justify-center py-2 px-1 text-center hover:bg-[#FAFAFC] transition-colors cursor-pointer"
+              >
+                <span className="w-[20px] h-[20px] flex items-center justify-center">
+                  {item.icon}
+                </span>
+                <span className="text-[12px] font-medium text-[#151515] mt-1.5 leading-tight">
+                  {item.label}
+                </span>
+              </button>
+            ))}
           </div>
 
-          {/* Reading Comfort Toggles (2x2 Grid) */}
-          <div>
-            <p className="px-1 text-[11px] font-semibold text-[#7A7585] mb-2">Reading comfort</p>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-xl border border-[#EAE6F0] bg-white px-3 py-2.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#141416] leading-tight">
-                  Dyslexia-friendly text
-                </span>
-                <ToggleSwitch
-                  checked={isDyslexicOn}
-                  label="Toggle dyslexia-friendly text"
-                  onChange={() =>
-                    onChangeAccessibility?.({
-                      fontMode: isDyslexicOn ? 'inter' : 'dyslexic',
-                    })
-                  }
-                />
-              </div>
+          {/* Reading Comfort Toggles */}
+          <div className="border-b border-[#EFECE6] pb-3 space-y-1">
+            <div className="w-full py-2.5 px-1 flex items-center justify-between gap-3">
+              <span className="text-[15px] font-medium text-[#151515] leading-snug">
+                Dyslexia-friendly text
+              </span>
+              <ToggleSwitch
+                checked={isDyslexicOn}
+                label="Toggle dyslexia-friendly text"
+                onChange={() =>
+                  onChangeAccessibility?.({
+                    fontMode: isDyslexicOn ? 'inter' : 'dyslexic',
+                  })
+                }
+              />
+            </div>
 
-              <div className="rounded-xl border border-[#EAE6F0] bg-white px-3 py-2.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#141416] leading-tight">Focus line</span>
-                <ToggleSwitch
-                  checked={isFocusOn}
-                  label="Toggle focus line"
-                  onChange={() =>
-                    onChangeAccessibility?.({
-                      focusMode: !isFocusOn,
-                    })
-                  }
-                />
-              </div>
-
-              <div className="rounded-xl border border-[#EAE6F0] bg-white px-3 py-2.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#141416] leading-tight">Read aloud</span>
-                <ToggleSwitch
-                  checked={readAloudOn}
-                  label="Toggle read aloud"
-                  onChange={() => setReadAloudOn((prev) => !prev)}
-                />
-              </div>
-
-              <div className="rounded-xl border border-[#EAE6F0] bg-white px-3 py-2.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#141416] leading-tight">Dark mode</span>
-                <ToggleSwitch
-                  checked={darkModeOn}
-                  label="Toggle dark mode"
-                  onChange={() => {
-                    const next = !darkModeOn;
-                    setDarkModeOn(next);
-                    onChangeAccessibility?.({
-                      readerTheme: next ? 'dark' : 'cream',
-                    });
-                  }}
-                />
-              </div>
+            <div className="w-full py-2.5 px-1 flex items-center justify-between gap-3">
+              <span className="text-[15px] font-medium text-[#151515] leading-snug">
+                Read aloud
+              </span>
+              <ToggleSwitch
+                checked={readAloudOn}
+                label="Toggle read aloud"
+                onChange={() => onToggleReadAloud?.(!readAloudOn)}
+              />
             </div>
           </div>
 
-          {/* Account Section */}
-          <div>
-            <p className="px-1 text-[11px] font-semibold text-[#7A7585] mb-1.5">Account</p>
-            <ul className="space-y-0.5">{accountMenuItems.map(renderMenuRow)}</ul>
+          {/* Account Links */}
+          <div className="border-b border-[#EFECE6] pb-3">
+            <ul>{accountMenuItems.map(renderMenuRow)}</ul>
           </div>
 
-          {/* Sign Out inside Profile Menu */}
-          <div className="border-t border-[#EFECE6] pt-3">
+          {/* Sign Out */}
+          <div className="pt-1">
             {!confirmSignOut ? (
               <button
                 type="button"
                 onClick={() => setConfirmSignOut(true)}
-                className="w-full py-2 px-3 rounded-xl flex items-center gap-3 text-left text-sm font-bold text-[#D93829] hover:bg-[#FEF2F2] transition-colors"
+                className="px-1 py-1.5 text-left text-[15px] font-medium text-[#D93829] hover:text-[#B91C1C] transition-colors cursor-pointer"
               >
-                <span className="w-9 h-9 rounded-xl bg-[#FEECEB] text-[#D93829] flex items-center justify-center flex-shrink-0">
-                  <LogOut className="w-4 h-4" aria-hidden="true" />
-                </span>
-                <span>Sign out</span>
+                Sign out
               </button>
             ) : (
               <div
