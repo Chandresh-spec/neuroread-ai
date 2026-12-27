@@ -157,6 +157,7 @@ export default function ReaderView({
   isSimulatedMobile = false,
   isSimulatedTablet = false,
   defaultFont = 'serif',
+  defaultTheme = 'light',
   defaultTextSize = 0,
   defaultLineSpacing = 'relaxed',
   defaultSpeed = 1.0,
