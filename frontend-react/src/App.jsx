@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { queryClient } from './utils/queryClient';
 import Navbar from './components/Navbar';
 import BodySearchBar from './components/BodySearchBar';
 import HeroBanner from './components/HeroBanner';
@@ -229,6 +230,7 @@ export default function App() {
       setIsAuthenticated(false);
       setUserFiles([]);
       setReaderBook(null);
+      queryClient.removeQueries({ queryKey: ['storage-quota'] });
       setIsLoginOpen(true);
       localStorage.removeItem('neuroread_auth');
     };
@@ -421,6 +423,7 @@ export default function App() {
     }));
     setUserFiles([]);
     setReaderBook(null);
+    queryClient.removeQueries({ queryKey: ['storage-quota'] });
     setIsAuthenticated(true);
     setUserRole(authUser?.role || 'user');
     localStorage.setItem('neuroread_auth', 'true');
@@ -446,6 +449,7 @@ export default function App() {
     setUserRole('user');
     setUserFiles([]);
     setReaderBook(null);
+    queryClient.removeQueries({ queryKey: ['storage-quota'] });
     localStorage.removeItem('neuroread_auth');
     localStorage.removeItem('neuroread_access_token');
     setIsAccountMenuOpen(false);

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
@@ -88,25 +89,29 @@ function mapStoreBookToLibrary(book) {
   };
 }
 
-export default function LibrarySection({ onOpenReader }) {
-  const [books, setBooks] = useState(libraryBooks);
+const ITEMS_PER_PAGE = 9;
 
-  useEffect(() => {
-    let active = true;
-    bookstoreApi
-      .listPublicBooks()
-      .then((res) => {
-        if (active && Array.isArray(res)) {
-          setBooks(res.map(mapStoreBookToLibrary));
-        }
-      })
-      .catch(() => {
-        // Keep current list on network error
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+export default function LibrarySection({ onOpenReader }) {
+  const queryClient = useQueryClient();
+  const { data: books = libraryBooks } = useQuery({
+    queryKey: ['library-books'],
+    queryFn: async () => {
+      const res = await bookstoreApi.listPublicBooks();
+      if (!Array.isArray(res)) return [];
+      return res.map(mapStoreBookToLibrary);
+    },
+    staleTime: 10 * 60 * 1000, // 10 minutes
+    gcTime: 30 * 60 * 1000, // 30 minutes
+    refetchOnWindowFocus: false,
+  });
+
+  const setBooks = (updater) => {
+    queryClient.setQueryData(['library-books'], (prev = []) =>
+      typeof updater === 'function' ? updater(prev) : updater
+    );
+  };
+
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedBookId, setSelectedBookId] = useState(null);
   const [purchaseToast, setPurchaseToast] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -212,6 +217,17 @@ export default function LibrarySection({ onOpenReader }) {
     selectedTime,
     moreFilters,
   ]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredBooks.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedBooks = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredBooks.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredBooks, safePage]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedGenre, selectedPrice, selectedFormat, selectedTime, moreFilters]);
 
   const handleBuyBook = (book) => {
     setBooks((prev) =>
@@ -660,8 +676,9 @@ export default function LibrarySection({ onOpenReader }) {
             </button>
           </div>
         ) : (
+          <>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5 sm:gap-4">
-            {filteredBooks.map((book, idx) => {
+            {paginatedBooks.map((book, idx) => {
               const isReadable = book.isFree || book.isPurchased;
               const palette = getCoverPalette(idx);
               return (
@@ -743,6 +760,56 @@ export default function LibrarySection({ onOpenReader }) {
               );
             })}
           </div>
+
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#EEE9DF]">
+              <p className="text-xs text-[#6B665F]">
+                Showing {(safePage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(safePage * ITEMS_PER_PAGE, filteredBooks.length)} of {filteredBooks.length} books
+              </p>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => {
+                    setCurrentPage((p) => Math.max(1, p - 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#E5DFD3] bg-white hover:bg-[#FAF8F5] disabled:opacity-40 cursor-pointer"
+                >
+                  Previous
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => {
+                      setCurrentPage(pageNum);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className={`w-8 h-8 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                      pageNum === safePage
+                        ? 'bg-[#141416] text-white border-[#141416]'
+                        : 'bg-white text-[#5E5A54] border-[#E5DFD3] hover:border-[#B8B0A2]'
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => {
+                    setCurrentPage((p) => Math.min(totalPages, p + 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#E5DFD3] bg-white hover:bg-[#FAF8F5] disabled:opacity-40 cursor-pointer"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+          </>
         )}
       </div>
 

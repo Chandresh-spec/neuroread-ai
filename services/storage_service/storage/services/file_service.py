@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from storage.exceptions import InvalidStateError, StorageError
 from storage.models import Bookmark, Document, FileAuditLog, OutboxEvent, ReadingProgress, StorageAccount
+from storage.services.cloudfront_signer import get_signed_pdf_url
 from storage.services.quota_service import decrement_used_bytes
 from storage.services.s3_service import s3_service, sanitize_filename
 
@@ -106,6 +107,33 @@ def delete_document(
         )
 
 
+def generate_read_link(
+    account: StorageAccount,
+    file_id: uuid.UUID,
+    request_id: str = "",
+    ip_address: Optional[str] = None,
+    user_agent: str = "",
+    is_refresh: bool = False,
+) -> tuple[str, str]:
+    """Verify ownership and generate a temporary signed URL (CloudFront when configured, else S3) for PDF.js."""
+    doc = get_owned_document(account, file_id, allow_non_available=False)
+    url, provider = get_signed_pdf_url(
+        object_key=doc.object_key,
+        download_filename=doc.display_name,
+        inline=True,
+    )
+    FileAuditLog.objects.create(
+        storage_account=account,
+        document=doc,
+        action="document_read_url_refresh" if is_refresh else "document_read_url",
+        request_id=request_id,
+        ip_address=ip_address,
+        user_agent=user_agent[:512],
+        metadata={"provider": provider},  # Never log signed URLs
+    )
+    return url, provider
+
+
 def generate_download_link(
     account: StorageAccount,
     file_id: uuid.UUID,
@@ -114,20 +142,30 @@ def generate_download_link(
     ip_address: Optional[str] = None,
     user_agent: str = "",
 ) -> str:
+    if inline:
+        url, _ = generate_read_link(
+            account=account,
+            file_id=file_id,
+            request_id=request_id,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        return url
+
     doc = get_owned_document(account, file_id, allow_non_available=False)
     url = s3_service.create_presigned_download_url(
         object_key=doc.object_key,
         download_filename=doc.display_name,
-        inline=inline,
+        inline=False,
     )
     FileAuditLog.objects.create(
         storage_account=account,
         document=doc,
-        action="document_read_url" if inline else "document_download_url",
+        action="document_download_url",
         request_id=request_id,
         ip_address=ip_address,
         user_agent=user_agent[:512],
-        metadata={},  # Never log presigned URLs
+        metadata={"provider": "s3"},  # Never log presigned URLs
     )
     return url
 

@@ -98,6 +98,10 @@ services:
       - AWS_S3_BUCKET=${AWS_S3_BUCKET:-neuroread-documents-dev}
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - CLOUDFRONT_DOMAIN=${CLOUDFRONT_DOMAIN:-}
+      - CLOUDFRONT_KEY_PAIR_ID=${CLOUDFRONT_KEY_PAIR_ID:-}
+      - CLOUDFRONT_PRIVATE_KEY_PATH=${CLOUDFRONT_PRIVATE_KEY_PATH:-}
+      - CLOUDFRONT_SIGNED_URL_TTL=${CLOUDFRONT_SIGNED_URL_TTL:-300}
     depends_on:
       auth_postgres:
         condition: service_healthy
@@ -167,6 +171,10 @@ services:
       - AWS_S3_BUCKET=${AWS_S3_BUCKET:-neuroread-documents-dev}
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - CLOUDFRONT_DOMAIN=${CLOUDFRONT_DOMAIN:-}
+      - CLOUDFRONT_KEY_PAIR_ID=${CLOUDFRONT_KEY_PAIR_ID:-}
+      - CLOUDFRONT_PRIVATE_KEY_PATH=${CLOUDFRONT_PRIVATE_KEY_PATH:-}
+      - CLOUDFRONT_SIGNED_URL_TTL=${CLOUDFRONT_SIGNED_URL_TTL:-300}
     depends_on:
       auth_postgres:
         condition: service_healthy

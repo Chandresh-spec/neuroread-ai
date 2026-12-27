@@ -5,3 +5,7 @@ services:
     volumes:
       - ./nginx/nginx.ssl.conf:/etc/nginx/nginx.conf:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
+
+  storage_service:
+    volumes:
+      - ./secrets/cloudfront-private-key.pem:/run/secrets/cloudfront-private-key.pem:ro

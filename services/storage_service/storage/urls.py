@@ -7,6 +7,7 @@ from storage.views.document_views import (
     DocumentDownloadView,
     DocumentListView,
     DocumentProgressView,
+    DocumentReadRefreshView,
     DocumentReadView,
 )
 from storage.views.storage_views import (
@@ -29,6 +30,7 @@ from storage.views.book_views import (
     StoreBookAccessView,
     StoreBookDetailView,
     StoreBookListView,
+    StoreBookReadRefreshView,
     StoreBookReadView,
     StoreCategoriesView,
     StoreFeaturedBooksView,
@@ -49,6 +51,7 @@ urlpatterns = [
     path("files/<uuid:file_id>/", DocumentDetailView.as_view(), name="file-detail"),
     path("files/<uuid:file_id>/download/", DocumentDownloadView.as_view(), name="file-download"),
     path("files/<uuid:file_id>/read/", DocumentReadView.as_view(), name="file-read"),
+    path("files/<uuid:file_id>/read/refresh/", DocumentReadRefreshView.as_view(), name="file-read-refresh"),
     # Reading & Bookmark APIs
     path("files/<uuid:file_id>/progress/", DocumentProgressView.as_view(), name="file-progress"),
     path("files/<uuid:file_id>/bookmarks/", DocumentBookmarksView.as_view(), name="file-bookmarks"),
@@ -74,5 +77,6 @@ urlpatterns = [
     path("store/books/", StoreBookListView.as_view(), name="store-books-list"),
     path("store/books/<slug:slug>/access/", StoreBookAccessView.as_view(), name="store-book-access"),
     path("store/books/<slug:slug>/read/", StoreBookReadView.as_view(), name="store-book-read"),
+    path("store/books/<slug:slug>/read/refresh/", StoreBookReadRefreshView.as_view(), name="store-book-read-refresh"),
     path("store/books/<slug:slug>/", StoreBookDetailView.as_view(), name="store-book-detail"),
 ]
