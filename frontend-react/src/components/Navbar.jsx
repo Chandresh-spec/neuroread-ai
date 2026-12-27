@@ -33,15 +33,13 @@ export default function Navbar({
           <button
             type="button"
             onClick={() => setActiveNav?.('home')}
-            className="flex items-center gap-2.5 group focus:outline-none flex-shrink-0"
+            className="flex items-center group focus:outline-none flex-shrink-0"
           >
-            <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-gradient-to-br from-[#624DF5] to-[#4B3AE8] flex items-center justify-center text-white shadow-sm group-hover:brightness-105 transition-all select-none">
-              <BookOpen className="w-[18px] h-[18px] lg:w-5 lg:h-5" />
-            </div>
-            <span className="font-extrabold text-lg sm:text-[19px] lg:text-[20px] tracking-tight select-none">
-              <span className="text-[#141416]">Neuro</span>
-              <span className="text-[#4B3AE8]">Reader</span>
-            </span>
+            <img
+              src="/logo.png"
+              alt="NeuroReader"
+              className="h-9 lg:h-10 w-auto object-contain select-none"
+            />
           </button>
 
           <span className="hidden md:block w-px h-5 lg:h-6 bg-[#ECE8F4] mx-0.5" aria-hidden="true" />
