@@ -21,6 +21,7 @@ def admin_client():
 @pytest.fixture
 def mock_book_s3():
     with patch("storage.views.book_views.s3_service") as mock_s3, \
+         patch("storage.services.cloudfront_signer.s3_service") as mock_cf_s3, \
          patch("storage.serializers.book.s3_service") as mock_ser_s3:
         mock_s3.create_presigned_post.return_value = {
             "url": "https://mock-bucket.s3.ap-southeast-2.amazonaws.com/",
@@ -28,6 +29,7 @@ def mock_book_s3():
         }
         mock_s3.head_object.return_value = {"ContentLength": 2048, "ContentType": "application/pdf"}
         mock_s3.create_presigned_download_url.return_value = "https://mock-bucket.s3.ap-southeast-2.amazonaws.com/read"
+        mock_cf_s3.create_presigned_download_url.return_value = "https://mock-bucket.s3.ap-southeast-2.amazonaws.com/read"
         mock_ser_s3.create_presigned_download_url.return_value = "https://mock-bucket.s3.ap-southeast-2.amazonaws.com/cover"
         yield mock_s3
 

@@ -26,6 +26,7 @@ from storage.services.cache_service import (
     invalidate_trending_books_cache,
     set_trending_books_cache,
 )
+from storage.services.cloudfront_signer import get_signed_pdf_url
 from storage.services.s3_service import build_book_object_key, s3_service, sanitize_filename
 
 logger = logging.getLogger(__name__)
@@ -484,13 +485,14 @@ class StoreBookAccessView(APIView):
         )
         Book.objects.filter(id=book.id).update(popularity_score=book.popularity_score + 1)
 
-        url = s3_service.create_presigned_download_url(
+        url, provider = get_signed_pdf_url(
             object_key=book.pdf_object_key,
             download_filename=book.pdf_filename or f"{book.slug}.pdf",
             inline=True,
-            expires_in=settings.S3_PRESIGNED_DOWNLOAD_TTL,
+            expires_in=settings.CLOUDFRONT_SIGNED_URL_TTL,
         )
-        return Response({"url": url, "access_type": access_type, "expires_in": settings.S3_PRESIGNED_DOWNLOAD_TTL})
+        ttl = settings.CLOUDFRONT_SIGNED_URL_TTL if provider == "cloudfront" else settings.S3_PRESIGNED_DOWNLOAD_TTL
+        return Response({"url": url, "access_type": access_type, "expires_in": ttl, "provider": provider})
 
 
 class StoreBookReadView(APIView):
@@ -506,10 +508,35 @@ class StoreBookReadView(APIView):
         if not book.pdf_object_key:
             raise StorageError("Book PDF is not yet available.", code="MISSING_PDF", status_code=404)
 
-        url = s3_service.create_presigned_download_url(
+        url, provider = get_signed_pdf_url(
             object_key=book.pdf_object_key,
             download_filename=book.pdf_filename or f"{book.slug}.pdf",
             inline=True,
-            expires_in=settings.S3_PRESIGNED_DOWNLOAD_TTL,
+            expires_in=settings.CLOUDFRONT_SIGNED_URL_TTL,
         )
-        return Response({"url": url, "expires_in": settings.S3_PRESIGNED_DOWNLOAD_TTL})
+        ttl = settings.CLOUDFRONT_SIGNED_URL_TTL if provider == "cloudfront" else settings.S3_PRESIGNED_DOWNLOAD_TTL
+        return Response({"url": url, "expires_in": ttl, "provider": provider})
+
+
+class StoreBookReadRefreshView(APIView):
+    """Refresh an expired signed bookstore PDF URL after verifying auth & free/purchase access."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, slug):
+        book = Book.objects.filter(slug=slug, status=Book.Status.PUBLISHED).first()
+        if not book:
+            raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+        if not book.is_free:
+            if not BookAccess.objects.filter(user_uuid=request.user.user_uuid, book=book).exists():
+                raise StorageError("Purchase required to read this book.", code="ACCESS_DENIED", status_code=403)
+        if not book.pdf_object_key:
+            raise StorageError("Book PDF is not yet available.", code="MISSING_PDF", status_code=404)
+
+        url, provider = get_signed_pdf_url(
+            object_key=book.pdf_object_key,
+            download_filename=book.pdf_filename or f"{book.slug}.pdf",
+            inline=True,
+            expires_in=settings.CLOUDFRONT_SIGNED_URL_TTL,
+        )
+        ttl = settings.CLOUDFRONT_SIGNED_URL_TTL if provider == "cloudfront" else settings.S3_PRESIGNED_DOWNLOAD_TTL
+        return Response({"url": url, "expires_in": ttl, "provider": provider})

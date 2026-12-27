@@ -168,6 +168,13 @@ S3_PRESIGNED_UPLOAD_TTL = int(os.getenv("S3_PRESIGNED_UPLOAD_TTL", "900"))
 S3_PRESIGNED_DOWNLOAD_TTL = int(os.getenv("S3_PRESIGNED_DOWNLOAD_TTL", "300"))
 S3_SSE_ALGORITHM = os.getenv("S3_SSE_ALGORITHM", "AES256")
 AWS_CLOUDFRONT_DOMAIN = os.getenv("AWS_CLOUDFRONT_DOMAIN", "").strip() or None
+
+# CloudFront Signed URLs (for private PDFs; PEM key stays on EC2, never committed or exposed)
+CLOUDFRONT_DOMAIN = os.getenv("CLOUDFRONT_DOMAIN", "").strip() or None
+CLOUDFRONT_KEY_PAIR_ID = os.getenv("CLOUDFRONT_KEY_PAIR_ID", "").strip() or None
+CLOUDFRONT_PRIVATE_KEY_PATH = os.getenv("CLOUDFRONT_PRIVATE_KEY_PATH", "").strip() or None
+CLOUDFRONT_SIGNED_URL_TTL = int(os.getenv("CLOUDFRONT_SIGNED_URL_TTL", os.getenv("S3_PRESIGNED_DOWNLOAD_TTL", "300")))
+
 TRENDING_BOOKS_CACHE_TTL = int(os.getenv("TRENDING_BOOKS_CACHE_TTL", "600"))
 
 # Storage policy (1 MiB = 1024 * 1024 bytes; 500 MiB free default)

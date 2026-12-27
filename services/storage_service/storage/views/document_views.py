@@ -20,6 +20,7 @@ from storage.services.file_service import (
     delete_bookmark,
     delete_document,
     generate_download_link,
+    generate_read_link,
     get_owned_document,
     rename_document,
     upsert_reading_progress,
@@ -107,8 +108,23 @@ class DocumentReadView(APIView):
     def get(self, request, file_id):
         account = get_or_create_storage_account(request.user.user_uuid)
         meta = _request_meta(request)
-        url = generate_download_link(account, file_id, inline=True, **meta)
-        return Response({"url": url, "expires_in": settings.S3_PRESIGNED_DOWNLOAD_TTL})
+        url, provider = generate_read_link(account, file_id, **meta)
+        ttl = settings.CLOUDFRONT_SIGNED_URL_TTL if provider == "cloudfront" else settings.S3_PRESIGNED_DOWNLOAD_TTL
+        return Response({"url": url, "expires_in": ttl, "provider": provider})
+
+
+class DocumentReadRefreshView(APIView):
+    """Refresh an expired signed read URL after re-verifying user auth & document ownership."""
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [StorageRedisThrottle]
+    throttle_scope = "download_url"
+
+    def post(self, request, file_id):
+        account = get_or_create_storage_account(request.user.user_uuid)
+        meta = _request_meta(request)
+        url, provider = generate_read_link(account, file_id, is_refresh=True, **meta)
+        ttl = settings.CLOUDFRONT_SIGNED_URL_TTL if provider == "cloudfront" else settings.S3_PRESIGNED_DOWNLOAD_TTL
+        return Response({"url": url, "expires_in": ttl, "provider": provider})
 
 
 class DocumentProgressView(APIView):
