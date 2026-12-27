@@ -111,6 +111,7 @@ export default function HighlightsSection({
     if (match) return match;
     return {
       id: hl.bookId,
+      slug: hl.slug || undefined,
       title: hl.bookTitle,
       author: hl.author,
     };

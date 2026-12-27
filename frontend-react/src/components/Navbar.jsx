@@ -4,7 +4,6 @@ import {
   Home,
   BookOpen,
   FileText,
-  Bell,
   ChevronDown,
 } from 'lucide-react';
 import UserAvatar from './UserAvatar';
@@ -18,11 +17,7 @@ export default function Navbar({
   isAuthenticated = false,
   profile,
   avatarButtonRef,
-  onOpenNotifications,
-  unreadNotificationsCount = 0,
-  isNotificationsActive = false,
 }) {
-  const hasUnread = unreadNotificationsCount > 0;
 
   const navItems = [
     { id: 'home', label: 'Discover', icon: Home },
@@ -109,30 +104,6 @@ export default function Navbar({
           </button>
 
           <span className="hidden md:block w-px h-5 lg:h-6 bg-[#ECE8F4]" aria-hidden="true" />
-
-          {/* Notification Bell */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenNotifications) onOpenNotifications();
-              }}
-              aria-label={
-                hasUnread ? `Notifications (${unreadNotificationsCount} unread)` : 'Notifications'
-              }
-              aria-current={isNotificationsActive ? 'page' : undefined}
-              className={`relative w-9 h-9 lg:w-10 lg:h-10 rounded-full flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8] ${
-                isNotificationsActive
-                  ? 'bg-[#EFEBFD] text-[#4B3AE8]'
-                  : 'text-[#1E1D24] hover:bg-[#F4F2F8]'
-              }`}
-            >
-              <Bell className="w-[18px] h-[18px] lg:w-5 lg:h-5" />
-              {hasUnread && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#EF4444] ring-2 ring-white" />
-              )}
-            </button>
-          </div>
 
           {isAuthenticated ? (
             <button

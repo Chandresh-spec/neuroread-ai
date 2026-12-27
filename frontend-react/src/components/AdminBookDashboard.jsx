@@ -87,7 +87,7 @@ const EMPTY_FORM = {
 const SECTION_OPTIONS = [
   { value: 'library', label: 'None' },
   { value: 'trending', label: 'Trending' },
-  { value: 'most_read', label: 'Featured' },
+  { value: 'most_read', label: 'Most read this week' },
   { value: 'free_classics', label: 'New arrivals' },
 ];
 

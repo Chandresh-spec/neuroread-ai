@@ -114,9 +114,78 @@ export default function App() {
     }
   }, [audioDefaults]);
 
-  // Shared Library Collections
-  const [savedItems, setSavedItems] = useState(INITIAL_SAVED_ITEMS);
-  const [highlights, setHighlights] = useState(INITIAL_HIGHLIGHTS);
+  // Shared Library Collections (persisted locally so saved books & highlights survive refresh)
+  const [savedItems, setSavedItems] = useState(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('neuroread_saved_items') || 'null');
+      return Array.isArray(raw) ? raw : INITIAL_SAVED_ITEMS;
+    } catch {
+      return INITIAL_SAVED_ITEMS;
+    }
+  });
+  const [highlights, setHighlights] = useState(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('neuroread_highlights') || 'null');
+      return Array.isArray(raw) ? raw : INITIAL_HIGHLIGHTS;
+    } catch {
+      return INITIAL_HIGHLIGHTS;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('neuroread_saved_items', JSON.stringify(savedItems));
+    } catch {
+      // ignore
+    }
+  }, [savedItems]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('neuroread_highlights', JSON.stringify(highlights));
+    } catch {
+      // ignore
+    }
+  }, [highlights]);
+
+  const handleToggleSaveBook = (book) => {
+    if (!book) return;
+    const bookId = book.id || book.slug || book.title;
+    setSavedItems((prev) => {
+      const exists = prev.some((i) => i.id === bookId);
+      if (exists) return prev.filter((i) => i.id !== bookId);
+      const isPersonalDoc = !book.slug && !book.isFree && typeof book.id === 'string';
+      return [
+        {
+          id: bookId,
+          slug: book.slug || null,
+          title: book.title || book.name || 'Untitled',
+          author: book.author || 'NeuroReader',
+          category: book.genre || book.category_name || 'Library',
+          savedType: isPersonalDoc && book.format ? 'file' : 'ebook',
+          format: book.format || 'PDF',
+          coverUrl: book.coverUrl || book.cover_url || null,
+          savedAt: 'Just now',
+          isFree: Boolean(book.isFree),
+        },
+        ...prev,
+      ];
+    });
+  };
+
+  const handleAddHighlight = (entry) => {
+    if (!entry?.quote) return;
+    const newHighlight = {
+      id: `hl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      bookId: entry.bookId,
+      slug: entry.slug || null,
+      bookTitle: entry.bookTitle || 'Untitled',
+      author: entry.author || 'NeuroReader',
+      quote: entry.quote,
+      location: `Page ${entry.page || 1}`,
+      savedAt: 'Just now',
+      note: '',
+    };
+    setHighlights((prev) => [newHighlight, ...prev]);
+  };
   const [userFiles, setUserFiles] = useState([]);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
 
@@ -506,6 +575,11 @@ export default function App() {
           defaultSpeed={audioDefaults.playbackSpeed}
           focusMode={focusMode}
           onChangeAccessibility={handleChangeAccessibility}
+          isBookSaved={savedItems.some(
+            (i) => i.id === (readerBook.id || readerBook.slug || readerBook.title)
+          )}
+          onToggleSaveBook={handleToggleSaveBook}
+          onAddHighlight={handleAddHighlight}
         />
       ) : (
         /* App Frame */

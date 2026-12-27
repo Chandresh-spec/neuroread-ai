@@ -1,9 +1,40 @@
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import HomeBookCover from './HomeBookCover';
 import { mostReadBooks } from '../data/homeBooksData';
+import { bookstoreApi } from '../utils/bookstoreApi';
 
 export default function MostReadSection({ onSelectBook, onBookAction, onExploreAll }) {
+  const { data: apiMostRead = [] } = useQuery({
+    queryKey: ['most-read-books'],
+    queryFn: async () => {
+      const res = await bookstoreApi.listBooks();
+      if (!Array.isArray(res)) return [];
+      return res
+        .filter((b) => b.section === 'most_read')
+        .map((b, idx) => ({
+          id: b.id,
+          slug: b.slug,
+          rank: String(idx + 1).padStart(2, '0'),
+          title: b.title,
+          author: b.author,
+          genre: b.category_name || 'General',
+          isFree: Boolean(b.is_free),
+          buyPrice: Number(b.price || 0),
+          rentFrom: Number(b.rent_price || 0),
+          rating: Number(b.rating || 0),
+          synopsis: b.description || '',
+          coverUrl: b.cover_url || null,
+        }));
+    },
+    staleTime: 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: true,
+  });
+
+  const displayBooks = apiMostRead.length > 0 ? apiMostRead : mostReadBooks;
+
   return (
     <section>
       {/* Header Row */}
@@ -29,7 +60,7 @@ export default function MostReadSection({ onSelectBook, onBookAction, onExploreA
 
       {/* 3-Column Horizontal Cards on Desktop, Stacked on Mobile */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-5">
-        {mostReadBooks.map((book) => (
+        {displayBooks.map((book) => (
           <article
             key={book.id}
             onClick={() => onSelectBook?.(book)}
@@ -46,12 +77,13 @@ export default function MostReadSection({ onSelectBook, onBookAction, onExploreA
                 bookId={book.id}
                 title={book.title}
                 author={book.author}
+                coverUrl={book.coverUrl}
                 aspectClass=""
                 className="w-full h-full !rounded-lg shadow-xs"
               />
             </div>
 
-            {/* Book Metadata & Rent Link */}
+            {/* Book Metadata & Rent/Read Link */}
             <div className="min-w-0 flex-1">
               <h3 className="text-[15px] font-bold text-[#141416] group-hover:text-[#4B3AE8] transition-colors leading-snug line-clamp-2">
                 {book.title}
@@ -62,11 +94,15 @@ export default function MostReadSection({ onSelectBook, onBookAction, onExploreA
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onBookAction ? onBookAction(book, 'rent') : onSelectBook?.(book);
+                  if (book.isFree) {
+                    onBookAction ? onBookAction(book, 'read') : onSelectBook?.(book);
+                  } else {
+                    onBookAction ? onBookAction(book, 'rent') : onSelectBook?.(book);
+                  }
                 }}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#4B3AE8] hover:text-[#3929D1] mt-2.5 transition-colors"
               >
-                <span>Rent from ₹{book.rentFrom}</span>
+                <span>{book.isFree ? 'Read free' : `Rent from ₹${book.rentFrom}`}</span>
                 <ArrowRight className="w-3 h-3" />
               </button>
             </div>

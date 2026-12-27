@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   FileText,
+  Highlighter,
   History,
   List,
   Loader2,
@@ -165,6 +166,9 @@ export default function ReaderView({
   defaultSpeed = 1.0,
   focusMode = false,
   onChangeAccessibility,
+  isBookSaved = false,
+  onToggleSaveBook,
+  onAddHighlight,
 }) {
   const doc = useMemo(() => getDocumentContent(book), [book]);
   const bookTitle = book?.title || book?.name || doc?.title || 'Untitled Document';
@@ -318,6 +322,11 @@ export default function ReaderView({
 
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [savedBookmarks, setSavedBookmarks] = useState([]);
+  const [readerToast, setReaderToast] = useState('');
+  const showToast = useCallback((msg) => {
+    setReaderToast(msg);
+    setTimeout(() => setReaderToast(''), 2200);
+  }, []);
   const isPersonalFile = Boolean(book && !book.slug && typeof book.id === 'string' && UUID_RE.test(book.id));
 
   // Hydrate saved progress & bookmarks IN PARALLEL with PDF loading (no waterfall)
@@ -1014,6 +1023,26 @@ export default function ReaderView({
           >
             <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-[#4B3AE8]' : ''}`} />
           </button>
+
+          {onToggleSaveBook && (
+            <button
+              type="button"
+              onClick={() => {
+                const nextSaved = !isBookSaved;
+                onToggleSaveBook(book);
+                showToast(nextSaved ? 'Saved to Saved Books' : 'Removed from Saved Books');
+              }}
+              title={isBookSaved ? 'Remove from Saved Books' : 'Save book'}
+              className={`h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                isBookSaved
+                  ? 'bg-[#EFEAFB] border-[#D8CCF2] text-[#5B44A8]'
+                  : 'bg-white border-[#E6E2EE] text-[#1E1729] hover:bg-[#F5F2FA]'
+              }`}
+            >
+              <Bookmark className={`w-3.5 h-3.5 ${isBookSaved ? 'fill-[#5B44A8]' : ''}`} />
+              <span className="hidden sm:inline">{isBookSaved ? 'Saved' : 'Save'}</span>
+            </button>
+          )}
 
           {/* Read aloud toggle */}
           <button
@@ -1834,12 +1863,40 @@ export default function ReaderView({
         </aside>
       </div>
 
+      {/* Reader action toast */}
+      {readerToast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-[#2B1B40] text-white text-xs font-semibold shadow-xl border border-[#4A346B]">
+          {readerToast}
+        </div>
+      )}
+
       {/* Floating Selected-Text AI Action Toolbar */}
       {selectionMenu && (
         <div
           className="fixed z-50 -translate-x-1/2 -translate-y-full flex flex-wrap items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#2B1B40] text-white shadow-2xl border border-[#4A346B] max-w-[92vw]"
           style={{ left: selectionMenu.x, top: selectionMenu.y }}
         >
+          <button
+            type="button"
+            onClick={() => {
+              onAddHighlight?.({
+                bookId: book?.id || book?.slug || bookTitle,
+                slug: book?.slug || null,
+                bookTitle,
+                author: bookAuthor,
+                quote: selectionMenu.text,
+                page: selectionMenu.pageNumber || activePageNum,
+              });
+              showToast('Saved to Highlights');
+              setSelectionMenu(null);
+              window.getSelection?.()?.removeAllRanges?.();
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-amber-400 text-[#1E1729] hover:bg-amber-300 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Highlighter className="w-3 h-3" />
+            <span>Highlight</span>
+          </button>
+          <span className="w-px h-4 bg-white/20 mx-0.5" aria-hidden="true" />
           {[
             { action: 'explain', label: 'Explain', prompt: 'Explain this selected text clearly.' },
             { action: 'simplify', label: 'Simplify', prompt: 'Simplify this selected text in plain language.' },

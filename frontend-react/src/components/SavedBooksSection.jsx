@@ -104,7 +104,7 @@ export default function SavedBooksSection({
         {!isFile && (
           <>
             <img
-              src={`./covers/${item.id}.jpg`}
+              src={item.coverUrl || `./covers/${item.id}.jpg`}
               alt={item.title}
               loading="lazy"
               onError={(e) => {
