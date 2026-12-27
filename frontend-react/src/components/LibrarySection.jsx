@@ -135,6 +135,9 @@ export default function LibrarySection({ onOpenReader }) {
     readingTime: true,
     more: true,
   });
+  const [expandedGroups, setExpandedGroups] = useState({
+    genre: false,
+  });
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
 
   const toggleGroup = (key) => {
@@ -281,26 +284,57 @@ export default function LibrarySection({ onOpenReader }) {
             <ChevronDown className="w-3.5 h-3.5 text-[#6B665F]" />
           )}
         </button>
-        {openGroups.genre && (
-          <div className="flex flex-wrap gap-1.5 mt-3">
-            {libraryGenres
-              .filter((g) => g !== 'All genres')
-              .map((genre) => {
-                const isActive = selectedGenre === genre;
-                return (
-                  <button
-                    key={genre}
-                    onClick={() =>
-                      setSelectedGenre(isActive ? 'All genres' : genre)
-                    }
-                    className={getChipClass(isActive)}
-                  >
-                    {genre}
-                  </button>
-                );
-              })}
-          </div>
-        )}
+        {openGroups.genre && (() => {
+          const allGenres = libraryGenres.filter((g) => g !== 'All genres');
+          const isExpanded = Boolean(expandedGroups.genre);
+          let visibleGenres = allGenres;
+          if (!isExpanded && allGenres.length > 6) {
+            const firstSix = allGenres.slice(0, 6);
+            if (
+              selectedGenre !== 'All genres' &&
+              !firstSix.includes(selectedGenre) &&
+              allGenres.includes(selectedGenre)
+            ) {
+              visibleGenres = [...firstSix.slice(0, 5), selectedGenre];
+            } else {
+              visibleGenres = firstSix;
+            }
+          }
+          const hiddenCount = Math.max(0, allGenres.length - visibleGenres.length);
+
+          return (
+            <div className="mt-3">
+              <div className="flex flex-wrap gap-1.5 transition-all duration-200 ease-out">
+                {visibleGenres.map((genre) => {
+                  const isActive = selectedGenre === genre;
+                  return (
+                    <button
+                      key={genre}
+                      type="button"
+                      onClick={() =>
+                        setSelectedGenre(isActive ? 'All genres' : genre)
+                      }
+                      className={getChipClass(isActive)}
+                    >
+                      {genre}
+                    </button>
+                  );
+                })}
+              </div>
+              {allGenres.length > 6 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedGroups((prev) => ({ ...prev, genre: !prev.genre }))
+                  }
+                  className="mt-2.5 text-[11.5px] font-semibold text-[#4B3AE8] hover:text-[#3A2AD9] hover:underline transition-colors cursor-pointer"
+                >
+                  {isExpanded ? 'Show less' : `Show ${hiddenCount} more`}
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* 2. Price */}
@@ -604,9 +638,6 @@ export default function LibrarySection({ onOpenReader }) {
             <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-[#141416] tracking-tight leading-tight">
               Library
             </h1>
-            <p className="text-xs sm:text-sm text-[#5E5A54] mt-1">
-              Books from verified authors. Read free titles now or buy the ones you like.
-            </p>
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-auto">
