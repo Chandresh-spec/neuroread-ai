@@ -12,6 +12,7 @@ export default function PdfPageCanvas({
   pdfDoc,
   pageNumber,
   zoom = 100,
+  maxHeight = 0,
   lazy = false,
   priority = RENDER_PRIORITY.VISIBLE,
   darkMode = false,
@@ -110,7 +111,9 @@ export default function PdfPageCanvas({
 
         const targetWidth = containerWidth || wrapperRef.current?.clientWidth || 460;
         const baseViewport = page.getViewport({ scale: 1 });
-        const fitScale = Math.max(0.4, (targetWidth / baseViewport.width) * (zoom / 100));
+        const widthScale = targetWidth / baseViewport.width;
+        const heightScale = maxHeight > 0 ? maxHeight / baseViewport.height : Infinity;
+        const fitScale = Math.max(0.35, Math.min(widthScale, heightScale) * (zoom / 100));
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const viewport = page.getViewport({ scale: fitScale });
 
@@ -222,13 +225,13 @@ export default function PdfPageCanvas({
         }
       }
     };
-  }, [inView, pdfDoc, pageNumber, zoom, containerWidth, priority, onPageText, onPageRendered]);
+  }, [inView, pdfDoc, pageNumber, zoom, maxHeight, containerWidth, priority, onPageText, onPageRendered]);
 
   return (
     <div
       ref={wrapperRef}
       data-pdf-page={pageNumber}
-      className={`relative w-full min-h-[180px] sm:min-h-[380px] overflow-x-auto ${
+      className={`relative w-full min-h-[160px] overflow-x-auto ${
         darkMode ? 'bg-[#181920]' : 'bg-white'
       } ${className}`}
     >
