@@ -422,6 +422,22 @@ export default function ReaderView({
   const rafIdRef = useRef(null);
   const [isResizingAssistant, setIsResizingAssistant] = useState(false);
   const [assistantAriaWidth, setAssistantAriaWidth] = useState(DEFAULT_ASSISTANT_WIDTH);
+  const [panelPosition, setPanelPosition] = useState(() => {
+    try {
+      const saved = localStorage.getItem('neuroread_ai_panel_pos');
+      return saved === 'right' ? 'right' : 'left';
+    } catch {
+      return 'left';
+    }
+  });
+  const handleChangePanelPosition = (pos) => {
+    setPanelPosition(pos);
+    try {
+      localStorage.setItem('neuroread_ai_panel_pos', pos);
+    } catch {
+      // ignore
+    }
+  };
 
   const clampAssistantWidth = useCallback((w) => {
     const maxW = typeof window !== 'undefined' ? Math.max(MIN_ASSISTANT_WIDTH, Math.floor(window.innerWidth * 0.5)) : 640;
@@ -467,7 +483,10 @@ export default function ReaderView({
 
   const handleResizePointerMove = (e) => {
     if (!isResizingAssistant) return;
-    const deltaX = dragStartRef.current.startX - e.clientX;
+    const deltaX =
+      panelPosition === 'left'
+        ? e.clientX - dragStartRef.current.startX
+        : dragStartRef.current.startX - e.clientX;
     const targetWidth = dragStartRef.current.startWidth + deltaX;
     if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
     rafIdRef.current = requestAnimationFrame(() => {
@@ -1119,11 +1138,13 @@ export default function ReaderView({
         ref={workspaceRef}
         className={`flex-1 min-h-0 flex flex-col lg:flex-row ${isResizingAssistant ? 'is-resizing-assistant' : ''}`}
       >
-        {/* LEFT READER PANE (~72% on desktop) */}
+        {/* READER PANE (Expands to use maximum available space) */}
         <main
           onMouseUp={handleReaderMouseUp}
           className={`${mobilePane === 'reader' ? 'flex' : 'hidden'
-            } ${isCompact ? '' : 'lg:flex'} flex-1 min-h-0 flex-col overflow-hidden min-w-0 relative lg:h-[calc(100vh-68px)]`}
+            } ${isCompact ? '' : 'lg:flex'} ${
+            panelPosition === 'left' ? 'lg:order-2' : 'lg:order-1'
+          } flex-1 min-h-0 flex-col overflow-hidden min-w-0 relative lg:h-[calc(100vh-68px)]`}
         >
           {/* Scrollable Book Content Area */}
           <div
@@ -1132,7 +1153,7 @@ export default function ReaderView({
               const rect = e.currentTarget.getBoundingClientRect();
               setFocusRulerY(e.clientY - rect.top + e.currentTarget.scrollTop);
             }}
-            className="flex-1 min-h-0 overflow-y-auto book-viewer-scroll px-2 sm:px-4 lg:px-6 pt-3 pb-4 relative"
+            className="flex-1 min-h-0 overflow-y-auto book-viewer-scroll px-2 sm:px-3 lg:px-5 pt-2 sm:pt-3 pb-3 relative flex flex-col"
           >
             {isFocusOn && (
               <div
@@ -1145,8 +1166,8 @@ export default function ReaderView({
               />
             )}
 
-            {/* Book Spread Stage */}
-            <div className="relative flex-1 flex items-center justify-center max-w-[1160px] w-full mx-auto my-1">
+            {/* Book Spread Stage (Full width for realistic large book reading) */}
+            <div className="relative flex-1 flex items-center justify-center max-w-[1440px] w-full mx-auto my-0.5">
               {/* Floating Left Page-Turn Button */}
               {viewMode !== 'list' && (
                 <button
@@ -1154,8 +1175,8 @@ export default function ReaderView({
                   disabled={!canGoPrev}
                   onClick={goPrev}
                   aria-label="Previous spread"
-                  className={`hidden sm:flex absolute left-0 xl:-left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full border shadow-md items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer ${isDark
-                    ? 'bg-[#1E2028] border-[#2D2F3B] text-[#E8E8EE] hover:bg-[#2A2C38]'
+                  className={`hidden sm:flex absolute left-1 xl:left-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full border shadow-md items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer ${isDark
+                    ? 'bg-[#222038] border-[#383459] text-[#E8E8EE] hover:bg-[#2F2B4D]'
                     : 'bg-white border-[#E5E5EA] text-[#141416] hover:bg-[#F7F7FA]'
                     }`}
                 >
@@ -1165,7 +1186,7 @@ export default function ReaderView({
 
               {/* Book Container */}
               <div
-                className={`w-full max-w-[1100px] ${isTurning === 'next'
+                className={`w-full max-w-[1360px] px-0 sm:px-10 lg:px-12 ${isTurning === 'next'
                   ? 'book-flip-next'
                   : isTurning === 'prev'
                     ? 'book-flip-prev'
@@ -1319,17 +1340,17 @@ export default function ReaderView({
                     />
 
                     <div
-                      className={`relative grid grid-cols-2 rounded-xl overflow-hidden border shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[260px] sm:min-h-[540px] lg:min-h-[600px] ${isDark ? 'bg-[#181920] border-[#2A2B36]' : 'bg-white border-[#E5E5EA]'
+                      className={`relative grid grid-cols-2 rounded-xl overflow-hidden border shadow-[0_22px_55px_rgba(12,10,28,0.22)] min-h-[320px] sm:min-h-[620px] lg:min-h-[700px] ${isDark ? 'bg-[#1C1B26] border-[#2E2C45]' : 'bg-[#FAF6EE] border-[#E4D9C5]'
                         }`}
                     >
                       {/* Center spine shading */}
                       <div
                         aria-hidden="true"
-                        className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-4 sm:w-10 z-10 bg-gradient-to-r from-transparent ${isDark ? 'via-black/35' : 'via-[#141416]/[0.04]'
+                        className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 sm:w-12 z-10 bg-gradient-to-r from-transparent ${isDark ? 'via-black/45' : 'via-[#3D311E]/[0.10]'
                           } to-transparent`}
                       />
                       <div
-                        className={`border-r flex flex-col justify-between min-w-0 ${isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
+                        className={`border-r flex flex-col justify-between min-w-0 ${isDark ? 'border-[#2E2C45]' : 'border-[#E6DCC8]'
                           }`}
                       >
                         {isRealPdfMode ? (
@@ -1432,10 +1453,7 @@ export default function ReaderView({
                   disabled={!canGoNext}
                   onClick={goNext}
                   aria-label="Next spread"
-                  className={`hidden sm:flex absolute right-0 xl:-right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full shadow-md items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer ${isDark
-                    ? 'bg-[#4B3AE8] hover:bg-[#3D2DD4] text-white'
-                    : 'bg-[#141416] hover:bg-[#27272D] text-white'
-                    }`}
+                  className="hidden sm:flex absolute right-1 xl:right-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#6D5CE7] hover:bg-[#5B4BDB] text-white shadow-lg items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -1445,12 +1463,12 @@ export default function ReaderView({
 
           {/* Pinned Bottom Control Pill + Reading Progress Bar */}
           <div
-            className={`flex-shrink-0 w-full px-3 sm:px-6 lg:px-10 py-2.5 sm:py-3 border-t backdrop-blur-sm ${isDark
+            className={`flex-shrink-0 w-full px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 border-t backdrop-blur-sm ${isDark
               ? 'bg-[#0F1014]/95 border-[#262730]/80'
               : 'bg-[#F7F8FA]/95 border-[#E5E5EA]/70'
               }`}
           >
-            <div className="max-w-[920px] w-full mx-auto space-y-2.5 sm:space-y-3">
+            <div className="max-w-[1360px] w-full mx-auto space-y-2.5 sm:space-y-3">
               {/* Control Pill */}
               <div className="flex justify-center">
                 <div
@@ -1594,18 +1612,21 @@ export default function ReaderView({
           </div>
         </main>
 
-        {/* ── C. RIGHT SIDEBAR: READING ASSISTANT (Resizable on desktop) ─────────── */}
+        {/* ── C. NEUROCHAT AI SIDEBAR (Dockable Left/Right & Resizable on desktop) ── */}
         <aside
           className={`${mobilePane === 'assistant' ? 'flex' : 'hidden'
-            } ${isCompact ? '' : 'lg:flex'} assistant-resizable-panel relative box-border w-full flex-shrink-0 flex-col min-w-0 border-t lg:border-t-0 lg:border-l h-[calc(100dvh-102px)] lg:h-[calc(100vh-68px)] lg:sticky lg:top-[68px] ${isDark ? 'bg-[#16171D] border-[#262730]' : 'bg-white border-[#E5E5EA]'
-            }`}
+            } ${isCompact ? '' : 'lg:flex'} ${
+            panelPosition === 'left'
+              ? 'lg:order-1 lg:border-r'
+              : 'lg:order-2 lg:border-l'
+          } assistant-resizable-panel relative box-border w-full flex-shrink-0 flex-col min-w-0 border-t lg:border-t-0 h-[calc(100dvh-102px)] lg:h-[calc(100vh-68px)] lg:sticky lg:top-[68px] bg-[#151423] border-[#2A2842] text-white`}
         >
-          {/* Invisible 8px Resize Grab Area over left border (desktop >=1024px only) */}
+          {/* Invisible 8px Resize Grab Area (flips automatically with Left/Right docking) */}
           <div
             role="separator"
             tabIndex={0}
             aria-orientation="vertical"
-            aria-label="Resize reading assistant panel"
+            aria-label="Resize Neurochat panel"
             aria-valuemin={MIN_ASSISTANT_WIDTH}
             aria-valuemax={typeof window !== 'undefined' ? Math.max(MIN_ASSISTANT_WIDTH, Math.floor(window.innerWidth * 0.5)) : 640}
             aria-valuenow={assistantAriaWidth}
@@ -1615,57 +1636,79 @@ export default function ReaderView({
             onPointerCancel={finishAssistantResize}
             onDoubleClick={handleResizeDoubleClick}
             onKeyDown={handleResizeKeyDown}
-            className="hidden lg:block assistant-resize-handle absolute top-0 bottom-0 -left-1 w-2 z-30 cursor-col-resize focus:outline-none"
+            className={`hidden lg:block assistant-resize-handle absolute top-0 bottom-0 ${
+              panelPosition === 'left' ? '-right-1' : '-left-1'
+            } w-2 z-30 cursor-col-resize focus:outline-none`}
           />
           <div className="flex-1 min-h-0 flex flex-col min-w-0 overflow-hidden">
-            {/* Assistant Header */}
-            <div className={`box-border min-w-0 px-6 pt-4 sm:pt-5 pb-3.5 border-b ${isDark ? 'border-[#262730]' : 'border-[#ECECF2]'}`}>
+            {/* Neurochat Header */}
+            <div className="box-border min-w-0 px-5 pt-4 pb-3.5 border-b border-[#26243D] space-y-3">
               <div className="flex items-center justify-between gap-2 min-w-0">
-                <h2
-                  className={`text-base font-bold leading-tight min-w-0 truncate ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'}`}
-                  style={{ fontFamily: FONT_FAMILIES.serif }}
-                >
-                  Reading assistant
-                </h2>
-                <div className="flex items-center gap-1 flex-shrink-0">
-                  <button
-                    type="button"
-                    title="New conversation"
-                    onClick={() => setMessages([])}
-                    className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${isDark ? 'text-[#9A9AA6] hover:bg-[#22242E] hover:text-white' : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
-                      }`}
-                  >
-                    New
-                  </button>
-                  <button
-                    type="button"
-                    title="Reset sample conversation"
-                    onClick={() =>
-                      setMessages([
-                        {
-                          id: `reset-${Date.now()}`,
-                          role: 'assistant',
-                          page: activePageNum,
-                          body: [
-                            `Ready to help with ${bookTitle} on pages ${leftPageNum}–${rightPageNum}. Choose a quick action or ask anything below.`,
-                          ],
-                        },
-                      ])
-                    }
-                    className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${isDark ? 'text-[#9A9AA6] hover:bg-[#22242E] hover:text-white' : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
-                      }`}
-                  >
-                    History
-                  </button>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#7B6BF8] to-[#5B4BDB] flex items-center justify-center text-white shadow-sm flex-shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-[15px] font-bold leading-tight text-white truncate">
+                      Neurochat
+                    </h2>
+                    <p className="text-[11px] text-[#9E9AB8] truncate">
+                      AI reading companion
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  title="New chat"
+                  onClick={() => setMessages([])}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-[11px] font-semibold text-white transition-colors cursor-pointer flex-shrink-0"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>New chat</span>
+                </button>
+              </div>
+
+              {/* Panel Position Switcher (Left / Right) */}
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#1D1B30] border border-[#2C2A45]">
+                <span className="text-[11px] font-medium text-[#A6A2BF]">Panel position</span>
+                <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#12111F] border border-[#2A2842]">
+                  {['left', 'right'].map((pos) => {
+                    const active = panelPosition === pos;
+                    return (
+                      <button
+                        key={pos}
+                        type="button"
+                        onClick={() => handleChangePanelPosition(pos)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#6D5CE7] text-white shadow-xs'
+                            : 'text-[#9E9AB8] hover:text-white'
+                        }`}
+                      >
+                        {pos}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Spread Context Bar */}
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#1F1E33] border border-[#2E2C47] text-[11px]">
+                <span className="inline-flex items-center gap-1.5 text-[#D6D2EC] font-medium truncate">
+                  <BookOpen className="w-3.5 h-3.5 text-[#9B8CFF] flex-shrink-0" />
+                  <span className="truncate">Current spread</span>
+                </span>
+                <span className="text-[#9E9AB8] tabular-nums whitespace-nowrap">
+                  Pages {viewMode === 'single' ? activePageNum : `${leftPageNum}–${rightPageNum}`}
+                </span>
               </div>
             </div>
 
             {/* Scrollable Quick Actions + Conversation */}
-            <div className="box-border flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-6 py-4 space-y-5">
+            <div className="box-border flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-5">
               {/* Quick Actions 2x2 Grid */}
               <div className="min-w-0">
-                <p className={`text-xs font-medium mb-2.5 ${isDark ? 'text-[#9E9EAC]' : 'text-[#64606E]'}`}>
+                <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B87A6] mb-2.5">
                   Quick actions
                 </p>
                 <div
@@ -1674,24 +1717,20 @@ export default function ReaderView({
                 >
                   {[
                     {
-                      title: 'Summarize',
-                      subtitle: 'Key ideas',
+                      title: 'Summarize spread',
                       prompt: 'Summarize the key ideas on this spread.',
                     },
                     {
                       title: 'Explain passage',
-                      subtitle: 'Plain language',
                       prompt: 'Explain the highlighted passage in plain language.',
                       useQuote: true,
                     },
                     {
                       title: 'Ask a question',
-                      subtitle: 'Explore a theme',
                       prompt: 'What central theme is the author exploring here?',
                     },
                     {
                       title: 'Define a word',
-                      subtitle: 'In context',
                       prompt: 'Define the key phrasing in this context.',
                       useQuote: true,
                     },
@@ -1702,10 +1741,7 @@ export default function ReaderView({
                       onClick={() =>
                         sendAssistantMessage(action.prompt, action.useQuote ? highlightedText : '')
                       }
-                      className={`box-border min-w-0 text-left px-3 py-2.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer break-words ${isDark
-                        ? 'bg-[#1E2028] border-[#2D2F3B] text-[#E8E8EE] hover:border-[#6C5CE7] hover:text-[#A594FF]'
-                        : 'bg-white border-[#E5E5EA] text-[#141416] hover:border-[#4B3AE8] hover:text-[#4B3AE8]'
-                        }`}
+                      className="box-border min-w-0 text-left px-3 py-2.5 rounded-xl bg-[#1E1D31] hover:bg-[#272540] border border-[#2E2C47] hover:border-[#6D5CE7] text-[11.5px] font-medium text-[#E4E1F5] transition-colors cursor-pointer break-words"
                     >
                       {action.title}
                     </button>
@@ -1714,46 +1750,34 @@ export default function ReaderView({
               </div>
 
               {/* Conversation */}
-              <div className={`space-y-3.5 pt-1 border-t ${isDark ? 'border-[#262730]' : 'border-[#F0ECF5]'}`}>
-                <p className={`text-xs font-medium pt-2 ${isDark ? 'text-[#9E9EAC]' : 'text-[#64606E]'}`}>
+              <div className="space-y-3.5 pt-2 border-t border-[#26243D]">
+                <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#8B87A6] pt-1">
                   Conversation
                 </p>
 
                 {messages.length === 0 ? (
-                  <div
-                    className={`p-4 rounded-xl border text-xs ${isDark
-                      ? 'bg-[#1E2028] border-[#2D2F3B] text-[#9A9AA6]'
-                      : 'bg-[#F7F8FA] border-[#E5E5EA] text-[#64606E]'
-                      }`}
-                  >
-                    Select text on the page or tap a quick action above to start a conversation.
+                  <div className="p-4 rounded-xl bg-[#1D1B30] border border-[#2C2A45] text-xs text-[#A6A2BF]">
+                    Select text on the page or tap a quick action above to chat with Neurochat.
                   </div>
                 ) : (
                   messages.map((msg) => {
                     if (msg.role === 'user-quote') {
                       return (
-                        <div
-                          key={msg.id}
-                          className="space-y-3"
-                        >
-                          <div className="space-y-1">
+                        <div key={msg.id} className="space-y-2.5">
+                          <div className="rounded-xl bg-[#1D1B30] border border-[#2E2C47] p-3 space-y-1">
                             <p
-                              className={`text-xs italic leading-relaxed ${isDark ? 'text-[#B5B5C2]' : 'text-[#52525B]'
-                                }`}
+                              className="text-xs italic leading-relaxed text-[#CFCBE6]"
                               style={{ fontFamily: FONT_FAMILIES.serif }}
                             >
                               &ldquo;{msg.excerpt}&rdquo;
                             </p>
-                            <p className={`text-[11px] ${isDark ? 'text-[#9E9EAC]' : 'text-[#64606E]'}`}>
+                            <p className="text-[10.5px] text-[#9E9AB8]">
                               Page {msg.page}
                             </p>
                           </div>
                           {msg.prompt && (
                             <div className="flex justify-end">
-                              <div
-                                className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs font-medium ${isDark ? 'bg-[#27224E] text-[#F3F4F6]' : 'bg-[#EFEBFD] text-[#141416]'
-                                  }`}
-                              >
+                              <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#5B4BDB] px-3.5 py-2.5 text-xs font-medium text-white shadow-xs">
                                 {msg.prompt}
                               </div>
                             </div>
@@ -1764,10 +1788,7 @@ export default function ReaderView({
                     if (msg.role === 'user') {
                       return (
                         <div key={msg.id} className="flex justify-end">
-                          <div
-                            className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs font-medium ${isDark ? 'bg-[#27224E] text-[#F3F4F6]' : 'bg-[#EFEBFD] text-[#141416]'
-                              }`}
-                          >
+                          <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#5B4BDB] px-3.5 py-2.5 text-xs font-medium text-white shadow-xs">
                             {msg.text}
                           </div>
                         </div>
@@ -1775,10 +1796,13 @@ export default function ReaderView({
                     }
                     return (
                       <div key={msg.id} className="space-y-2">
-                        <p className={`text-xs font-semibold ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'}`}>
-                          Assistant
-                        </p>
-                        <div className={`space-y-2 text-[12.5px] leading-relaxed ${isDark ? 'text-[#D4D4DC]' : 'text-[#3F3F46]'}`}>
+                        <div className="flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-md bg-[#6D5CE7]/20 border border-[#6D5CE7]/40 text-[#B8AEFF] flex items-center justify-center">
+                            <Sparkles className="w-3 h-3" />
+                          </span>
+                          <span className="text-xs font-semibold text-white">Neurochat</span>
+                        </div>
+                        <div className="space-y-2 text-[12.5px] leading-relaxed text-[#DDD9F0]">
                           {msg.body.map((line, i) => (
                             <p key={i}>{line}</p>
                           ))}
@@ -1786,10 +1810,10 @@ export default function ReaderView({
                         <button
                           type="button"
                           onClick={() => jumpToPage(msg.page)}
-                          className={`text-[11px] font-medium hover:underline cursor-pointer ${isDark ? 'text-[#A594FF]' : 'text-[#4B3AE8]'
-                            }`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#25233F] hover:bg-[#312E52] border border-[#3C3866] text-[#B8AEFF] text-[11px] font-medium transition-colors cursor-pointer"
                         >
-                          Page {msg.page}
+                          <FileText className="w-3 h-3" />
+                          <span>Page {msg.page}</span>
                         </button>
                       </div>
                     );
@@ -1800,10 +1824,9 @@ export default function ReaderView({
             </div>
 
             {/* Bottom Composer */}
-            <div className={`box-border min-w-0 px-6 py-3 sm:py-4 border-t space-y-2 ${isDark ? 'border-[#262730] bg-[#16171D]' : 'border-[#E5E5EA] bg-white'}`}>
+            <div className="box-border min-w-0 px-5 py-3 sm:py-4 border-t border-[#26243D] bg-[#151423] space-y-2">
               <form
-                className={`box-border flex items-center gap-2 min-w-0 p-1.5 pl-3.5 rounded-2xl border focus-within:border-[#4B3AE8] transition-colors ${isDark ? 'bg-[#1E2028] border-[#2D2F3B]' : 'bg-[#F7F8FA] border-[#E5E5EA]'
-                  }`}
+                className="box-border flex items-center gap-2 min-w-0 p-1.5 pl-3.5 rounded-2xl bg-[#0F0E1B] border border-[#2E2C47] focus-within:border-[#6D5CE7] transition-colors"
                 onSubmit={(e) => {
                   e.preventDefault();
                   sendAssistantMessage(chatInput);
@@ -1813,19 +1836,19 @@ export default function ReaderView({
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Ask anything about this book..."
-                  className={`flex-1 text-xs placeholder-[#8A8692] bg-transparent focus:outline-none min-w-0 ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
-                    }`}
+                  placeholder="Ask about this book..."
+                  className="flex-1 text-xs text-white placeholder-[#7F7B9A] bg-transparent focus:outline-none min-w-0"
                 />
                 <button
                   type="submit"
                   disabled={!chatInput.trim()}
-                  className="px-3.5 py-1.5 rounded-xl bg-[#4B3AE8] hover:bg-[#3D2DD4] disabled:opacity-40 text-white text-xs font-semibold transition-colors cursor-pointer flex-shrink-0"
+                  aria-label="Send message"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#6D5CE7] hover:bg-[#5B4BDB] disabled:opacity-40 text-white transition-colors cursor-pointer flex-shrink-0"
                 >
-                  Send
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
-              <p className="text-[10px] text-center text-[#8A8692]">
+              <p className="text-[10px] text-center text-[#7F7B9A]">
                 AI can make mistakes. Check important details in the book.
               </p>
             </div>
