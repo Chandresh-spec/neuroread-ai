@@ -32,15 +32,13 @@ export default function Navbar({
           <button
             type="button"
             onClick={() => setActiveNav?.('home')}
-            className="flex items-center gap-2.5 group focus:outline-none flex-shrink-0 cursor-pointer"
+            className="flex items-center group focus:outline-none flex-shrink-0 cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#4B3AE8] flex items-center justify-center text-white shadow-xs group-hover:bg-[#3E2ED6] transition-colors select-none">
-              <BookOpen className="w-[18px] h-[18px]" />
-            </div>
-            <span className="font-extrabold text-lg sm:text-[19px] tracking-tight select-none">
-              <span className="text-[#141416]">Neuro</span>
-              <span className="text-[#4B3AE8]">Reader</span>
-            </span>
+            <img
+              src="/logo.png"
+              alt="NeuroReader"
+              className="h-9 w-auto object-contain select-none"
+            />
           </button>
 
           {/* Tablet & Desktop Nav (md+) */}
