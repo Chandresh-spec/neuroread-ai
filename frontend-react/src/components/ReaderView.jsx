@@ -1707,11 +1707,11 @@ export default function ReaderView({
             <div className={`box-border min-w-0 px-5 pt-4 pb-3.5 border-b space-y-3 ${isDark ? 'border-[#262436]' : 'border-[#EAE8F2]'}`}>
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-white border border-[#E6E4EF] flex items-center justify-center overflow-hidden shadow-sm flex-shrink-0 p-0.5">
+                  <div className="w-10 h-10 rounded-xl overflow-hidden shadow-sm flex-shrink-0">
                     <img
                       src="/neuroai-mascot.png"
                       alt="NeuroAI"
-                      className="w-full h-full object-contain"
+                      className="w-full h-full object-cover"
                     />
                   </div>
                   <div className="min-w-0">
@@ -1762,8 +1762,8 @@ export default function ReaderView({
                   <div className={`flex flex-col items-center text-center px-4 py-8 rounded-2xl border space-y-3 ${
                     isDark ? 'bg-[#1D1B30]/70 border-[#2C2A45]' : 'bg-[#F7F6FA] border-[#E6E4EF]'
                   }`}>
-                    <div className="w-12 h-12 rounded-2xl bg-white border border-[#E6E4EF] flex items-center justify-center overflow-hidden p-1 shadow-xs">
-                      <img src="/neuroai-mascot.png" alt="NeuroAI" className="w-full h-full object-contain" />
+                    <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-sm">
+                      <img src="/neuroai-mascot.png" alt="NeuroAI" className="w-full h-full object-cover" />
                     </div>
                     <div className="space-y-1">
                       <p className={`text-sm font-bold ${isDark ? 'text-white' : 'text-[#141416]'}`}>
@@ -1818,11 +1818,11 @@ export default function ReaderView({
                     return (
                       <div key={msg.id} className="space-y-2">
                         <div className="flex items-center gap-2">
-                          <span className="w-6 h-6 rounded-md bg-white border border-[#E6E4EF] flex items-center justify-center overflow-hidden p-0.5">
+                          <span className="w-6 h-6 rounded-md overflow-hidden flex-shrink-0">
                             <img
                               src="/neuroai-mascot.png"
                               alt="NeuroAI"
-                              className="w-full h-full object-contain"
+                              className="w-full h-full object-cover"
                             />
                           </span>
                           <span className={`text-xs font-bold ${isDark ? 'text-white' : 'text-[#141416]'}`}>NeuroAI</span>
