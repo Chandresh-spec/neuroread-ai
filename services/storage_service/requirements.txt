@@ -9,6 +9,7 @@ celery>=5.4,<6.0
 PyJWT[crypto]>=2.8,<3.0
 cryptography>=42.0
 gunicorn>=22.0,<24.0
+whitenoise>=6.7,<7.0
 python-dotenv>=1.0
 pytest>=8.2
 pytest-django>=4.8

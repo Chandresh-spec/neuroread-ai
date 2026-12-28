@@ -28,6 +28,8 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 
 COPY . .
 
+RUN USE_SQLITE_FOR_TESTS=1 python manage.py collectstatic --noinput
+
 RUN adduser --disabled-password --gecos "" neuroread && \
     chown -R neuroread:neuroread /app
 

@@ -4,6 +4,7 @@ services:
       - "443:443"
     volumes:
       - ./nginx/nginx.ssl.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
 
   storage_service:
