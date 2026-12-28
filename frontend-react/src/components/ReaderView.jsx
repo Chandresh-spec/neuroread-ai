@@ -36,6 +36,7 @@ import { getDocumentContent } from '../data/readerContent';
 import { storageApi } from '../utils/storageApi';
 import { bookstoreApi } from '../utils/bookstoreApi';
 import { aiApi } from '../utils/aiApi';
+import { paymentsApi } from '../utils/paymentsApi';
 import {
   createPdfPerfTracker,
   pdfRenderQueue,
@@ -169,6 +170,7 @@ export default function ReaderView({
   isBookSaved = false,
   onToggleSaveBook,
   onAddHighlight,
+  onOpenPlans,
 }) {
   const doc = useMemo(() => getDocumentContent(book), [book]);
   const bookTitle = book?.title || book?.name || doc?.title || 'Untitled Document';
@@ -688,6 +690,23 @@ export default function ReaderView({
   ]);
   const [chatInput, setChatInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+  const [creditWallet, setCreditWallet] = useState(null);
+  const [limitReached, setLimitReached] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    paymentsApi
+      .getCreditWallet()
+      .then((w) => {
+        if (!active || !w || typeof w.balance !== 'number') return;
+        setCreditWallet(w);
+        setLimitReached(w.balance <= 0);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const chatEndRef = useRef(null);
   const containerRef = useRef(null);
 
@@ -760,6 +779,25 @@ export default function ReaderView({
     const trimmed = promptText.trim();
     if (!trimmed || aiLoading) return;
     const refPage = overridePage || (viewMode === 'single' ? singlePageIndex + 1 : rightPageNum);
+
+    // Restrict AI bot when free token credits are exhausted & show plans
+    if (limitReached || (creditWallet && creditWallet.balance <= 0)) {
+      setLimitReached(true);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `limit-${Date.now()}`,
+          role: 'assistant',
+          page: refPage,
+          body: [
+            `You have reached your ${creditWallet?.limit?.toLocaleString?.() || '3,500'} free AI token credit limit. Please upgrade your plan to continue using Neurochat.`,
+          ],
+        },
+      ]);
+      onOpenPlans?.();
+      return;
+    }
+
     const userMsg = excerptText
       ? {
         id: `u-${Date.now()}`,
@@ -781,6 +819,42 @@ export default function ReaderView({
 
     setAiLoading(true);
     try {
+      // Deduct estimated AI tokens server-side before invoking AI bot
+      const estimatedTokens = Math.min(
+        800,
+        Math.max(120, Math.ceil((trimmed.length + (excerptText?.length || 0)) / 3) + 120)
+      );
+      try {
+        const debit = await paymentsApi.consumeCredits({
+          amount: estimatedTokens,
+          reference_id: String(book?.id || book?.slug || 'reader'),
+          idempotency_key: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          note: explicitAction || 'page_chat',
+        });
+        if (typeof debit?.balance === 'number') {
+          setCreditWallet((prev) => ({ ...(prev || { limit: 3500 }), balance: debit.balance }));
+          if (debit.balance <= 0) setLimitReached(true);
+        }
+      } catch (creditErr) {
+        if (creditErr?.status === 402 || creditErr?.code === 'INSUFFICIENT_CREDITS') {
+          setLimitReached(true);
+          setCreditWallet((prev) => ({ ...(prev || { limit: 3500 }), balance: 0 }));
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `limit-${Date.now()}`,
+              role: 'assistant',
+              page: refPage,
+              body: [
+                'You have used all 3,500 free AI token credits. Upgrade your plan to keep chatting with Neurochat.',
+              ],
+            },
+          ]);
+          onOpenPlans?.();
+          return;
+        }
+      }
+
       let res;
       if (excerptText && explicitAction) {
         res = await aiApi.selectedTextAction(explicitAction, {
@@ -1696,12 +1770,38 @@ export default function ReaderView({
               <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#1F1E33] border border-[#2E2C47] text-[11px]">
                 <span className="inline-flex items-center gap-1.5 text-[#D6D2EC] font-medium truncate">
                   <BookOpen className="w-3.5 h-3.5 text-[#9B8CFF] flex-shrink-0" />
-                  <span className="truncate">Current spread</span>
+                  <span className="truncate">
+                    Pages {viewMode === 'single' ? activePageNum : `${leftPageNum}–${rightPageNum}`}
+                  </span>
                 </span>
-                <span className="text-[#9E9AB8] tabular-nums whitespace-nowrap">
-                  Pages {viewMode === 'single' ? activePageNum : `${leftPageNum}–${rightPageNum}`}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => onOpenPlans?.()}
+                  className={`tabular-nums whitespace-nowrap font-semibold px-2 py-0.5 rounded-md cursor-pointer ${
+                    limitReached
+                      ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                      : 'bg-[#2A2847] text-[#C4BDFF]'
+                  }`}
+                  title="View AI token plan details"
+                >
+                  {creditWallet
+                    ? `${creditWallet.balance.toLocaleString()} tokens left`
+                    : '3,500 free tokens'}
+                </button>
               </div>
+
+              {limitReached && (
+                <div className="rounded-xl bg-rose-500/15 border border-rose-400/35 px-3 py-2.5 text-[11px] text-rose-100 flex items-center justify-between gap-2">
+                  <span>Free AI token limit (3,500) reached.</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenPlans?.()}
+                    className="px-2.5 py-1 rounded-lg bg-[#6D5CE7] hover:bg-[#5B4BDB] text-white font-semibold whitespace-nowrap cursor-pointer"
+                  >
+                    View Plans
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Scrollable Quick Actions + Conversation */}

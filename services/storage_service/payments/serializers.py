@@ -190,8 +190,8 @@ class AICreditTransactionSerializer(serializers.ModelSerializer):
 
 
 class ConsumeCreditsRequestSerializer(serializers.Serializer):
-    user_uuid = serializers.UUIDField()
-    amount = serializers.IntegerField(min_value=1, max_value=100)
+    user_uuid = serializers.UUIDField(required=False)
+    amount = serializers.IntegerField(min_value=1, max_value=10000)
     reference_type = serializers.CharField(max_length=64, required=False, default="ai_action")
     reference_id = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
     idempotency_key = serializers.CharField(max_length=160)

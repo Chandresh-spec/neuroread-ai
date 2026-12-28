@@ -223,8 +223,34 @@ class CreditWalletView(APIView):
         return Response(
             {
                 "balance": ent.ai_credits_balance,
+                "limit": ent.active_plan.ai_credits_per_cycle,
                 "plan_slug": ent.active_plan.slug,
+                "plan_name": ent.active_plan.name,
                 "transactions": AICreditTransactionSerializer(txs, many=True).data,
+            }
+        )
+
+
+class CreditConsumeView(APIView):
+    """POST /api/v1/credits/consume/ — Atomically deduct AI tokens for the authenticated user."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        ser = ConsumeCreditsRequestSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        tx = consume_ai_credits(
+            user_uuid=request.user.user_uuid,
+            amount=ser.validated_data["amount"],
+            reference_type=ser.validated_data.get("reference_type", "ai_chat"),
+            reference_id=ser.validated_data.get("reference_id", ""),
+            idempotency_key=ser.validated_data["idempotency_key"],
+            note=ser.validated_data.get("note", ""),
+        )
+        return Response(
+            {
+                "balance": tx.balance_after,
+                "transaction": AICreditTransactionSerializer(tx).data,
             }
         )
 

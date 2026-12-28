@@ -82,6 +82,17 @@ export const paymentsApi = {
     }),
   getMyEntitlements: () => request(`${PAYMENTS_BASE}/entitlements/me/`),
   getCreditWallet: () => request(`${PAYMENTS_BASE}/credits/wallet/`),
+  consumeCredits: ({ amount, reference_id = '', idempotency_key, note = 'AI chat usage' }) =>
+    request(`${PAYMENTS_BASE}/credits/consume/`, {
+      method: 'POST',
+      body: JSON.stringify({
+        amount,
+        reference_type: 'ai_chat',
+        reference_id,
+        idempotency_key,
+        note,
+      }),
+    }),
 
   // Paid Bookstore Book Checkout (server-side price + HMAC signature verification)
   createBookOrder: ({ slug, mode = 'buy' }) =>

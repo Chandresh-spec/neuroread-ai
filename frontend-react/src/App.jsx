@@ -565,6 +565,10 @@ export default function App() {
           )}
           onToggleSaveBook={handleToggleSaveBook}
           onAddHighlight={handleAddHighlight}
+          onOpenPlans={() => {
+            setReaderBook(null);
+            setIsPremiumPlansOpen(true);
+          }}
         />
       ) : (
         /* App Frame */

@@ -123,8 +123,8 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
     assert SubscriptionCycle.objects.filter(entitlements_granted=True).count() == 1
 
     ent = UserEntitlement.objects.get(user_uuid=uuid.UUID("11111111-1111-1111-1111-111111111111"))
-    # Initial Free (10) + Pro Monthly (500) = 510 AI credits
-    assert ent.ai_credits_balance == 510
+    # Initial Free (3500) + Pro Monthly (500) = 4000 AI credits
+    assert ent.ai_credits_balance == 4000
     assert ent.has_feature("advanced_ai_tools") is True
     assert ent.storage_quota_bytes == 10 * 1024 * 1024 * 1024
     # Existing StorageAccount synced!
@@ -181,7 +181,7 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
     assert wh_dup.data["status"] == "already_processed"
 
     ent.refresh_from_db()
-    assert ent.ai_credits_balance == 510  # STILL 510, never double-granted!
+    assert ent.ai_credits_balance == 4000  # STILL 4000, never double-granted!
     assert AICreditTransaction.objects.filter(transaction_type="GRANT").count() == 2  # init free + 1 pro grant
 
     # 7. Internal credit consumption (idempotent)
@@ -197,7 +197,7 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
         HTTP_X_INTERNAL_TOKEN=TEST_INTERNAL_TOKEN,
     )
     assert consume_res.status_code == 200
-    assert consume_res.data["balance_after"] == 505
+    assert consume_res.data["balance_after"] == 3995
 
     # Replay same idempotency key -> does NOT deduct twice
     consume_dup = anon.post(
@@ -211,9 +211,9 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
         HTTP_X_INTERNAL_TOKEN=TEST_INTERNAL_TOKEN,
     )
     assert consume_dup.status_code == 200
-    assert consume_dup.data["balance_after"] == 505
+    assert consume_dup.data["balance_after"] == 3995
     ent.refresh_from_db()
-    assert ent.ai_credits_balance == 505
+    assert ent.ai_credits_balance == 3995
 
     # 8. Internal endpoint rejects missing token
     assert (

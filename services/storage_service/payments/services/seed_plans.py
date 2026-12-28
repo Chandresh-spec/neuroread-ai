@@ -14,7 +14,7 @@ DEFAULT_SUBSCRIPTION_PLANS = [
         "currency": "INR",
         "billing_interval": SubscriptionPlan.BillingInterval.FOREVER,
         "storage_quota_bytes": 500 * MB,
-        "ai_credits_per_cycle": 10,
+        "ai_credits_per_cycle": 3500,
         "is_default": True,
         "sort_order": 0,
         "features": [
@@ -111,6 +111,9 @@ def ensure_default_subscription_plans() -> SubscriptionPlan:
         features = spec["features"]
         defaults = {k: v for k, v in spec.items() if k not in ("slug", "features")}
         plan, _ = SubscriptionPlan.objects.get_or_create(slug=spec["slug"], defaults=defaults)
+        if spec["slug"] == "free" and plan.ai_credits_per_cycle != 3500:
+            plan.ai_credits_per_cycle = 3500
+            plan.save(update_fields=["ai_credits_per_cycle", "updated_at"])
         for key, label, enabled, limit_value in features:
             PlanFeature.objects.get_or_create(
                 plan=plan,
