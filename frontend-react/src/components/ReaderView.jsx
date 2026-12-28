@@ -660,8 +660,9 @@ export default function ReaderView({
 
   // Floating selected-text AI toolbar state
   const [selectionMenu, setSelectionMenu] = useState(null); // { text, pageNumber, x, y }
+  const [highlightNotice, setHighlightNotice] = useState(false);
 
-  const handleReaderMouseUp = useCallback(() => {
+  const updateSelectionMenu = useCallback(() => {
     const sel = window.getSelection?.();
     const text = sel?.toString()?.trim() || '';
     if (!text || text.length < 3 || !sel.rangeCount) {
@@ -669,8 +670,15 @@ export default function ReaderView({
       return;
     }
     const range = sel.getRangeAt(0);
-    const rect = range.getBoundingClientRect();
     const node = range.startContainer?.nodeType === 1 ? range.startContainer : range.startContainer?.parentElement;
+    // Only trigger for selections inside the reader workspace
+    if (workspaceRef.current && node && !workspaceRef.current.contains(node)) {
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      return;
+    }
     const pageEl = node?.closest?.('[data-pdf-page]');
     const detectedPage = pageEl ? Number(pageEl.getAttribute('data-pdf-page')) : activePageNum;
     setSelectionMenu({
@@ -680,6 +688,26 @@ export default function ReaderView({
       y: Math.max(76, rect.top - 12),
     });
   }, [activePageNum]);
+
+  const handleReaderMouseUp = useCallback(() => {
+    updateSelectionMenu();
+  }, [updateSelectionMenu]);
+
+  // Support real mobile touch selection (iOS Safari / Android Chrome fire selectionchange, not mouseup)
+  useEffect(() => {
+    let timer = null;
+    const onSelectionChange = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        updateSelectionMenu();
+      }, 180);
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      if (timer) clearTimeout(timer);
+    };
+  }, [updateSelectionMenu]);
 
   // Preload only nearby pages (N+1, N+2) for instant page turns
   useEffect(() => {
@@ -1347,39 +1375,46 @@ export default function ReaderView({
         </div>
       </header>
 
-      {/* Mobile View Switcher (Reader vs Assistant) */}
+      {/* Mobile View Switcher (Reader vs Ask me with rabbit icon) */}
       <div
-        className={`${isCompact ? 'flex' : 'flex lg:hidden'} border-b px-3 sm:px-4 py-2 gap-2 ${isDark ? 'bg-[#16171D] border-[#262730]' : 'bg-white border-[#E5E5EA]'
-          }`}
+        className={`${isCompact ? 'flex' : 'flex lg:hidden'} border-b px-3 py-2 gap-2 transition-colors ${
+          isDark ? 'bg-[#111015] border-[#26232F]' : 'bg-[#FAF7F2] border-[#E5DFD5]'
+        }`}
       >
         <button
           type="button"
           onClick={() => setMobilePane('reader')}
-          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors ${mobilePane === 'reader'
-            ? isDark
-              ? 'bg-[#4B3AE8] text-white'
-              : 'bg-[#141416] text-white'
-            : isDark
-              ? 'text-[#9A9AA6] hover:bg-[#22232D]'
-              : 'text-[#64606E] hover:bg-[#F7F7FA]'
-            }`}
+          className={`flex-1 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+            mobilePane === 'reader'
+              ? isDark
+                ? 'bg-[#6544EC] text-white shadow-xs'
+                : 'bg-[#1F1B2E] text-white shadow-xs'
+              : isDark
+                ? 'bg-[#1D1B24] border border-[#2F2C3B] text-[#B8B2C8]'
+                : 'bg-white border border-[#E0DAD0] text-[#4A4552]'
+          }`}
         >
           Reader
         </button>
         <button
           type="button"
           onClick={() => setMobilePane('assistant')}
-          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center transition-colors ${mobilePane === 'assistant'
-            ? isDark
-              ? 'bg-[#4B3AE8] text-white'
-              : 'bg-[#141416] text-white'
-            : isDark
-              ? 'text-[#9A9AA6] hover:bg-[#22232D]'
-              : 'text-[#64606E] hover:bg-[#F7F7FA]'
-            }`}
+          className={`flex-1 py-1.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            mobilePane === 'assistant'
+              ? isDark
+                ? 'bg-[#6544EC] text-white shadow-xs'
+                : 'bg-[#5B38D6] text-white shadow-xs'
+              : isDark
+                ? 'bg-[#1D1B24] border border-[#2F2C3B] text-[#ECEAF5]'
+                : 'bg-white border border-[#E0DAD0] text-[#2E2A35]'
+          }`}
         >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Reading assistant</span>
+          <img
+            src="/neuroai-mascot.png"
+            alt="NeuroAI"
+            className="w-5 h-5 rounded-md object-cover flex-shrink-0"
+          />
+          <span>Ask me</span>
         </button>
       </div>
 
@@ -1949,12 +1984,45 @@ export default function ReaderView({
           </div>
         </aside>
       </div>
+      {highlightNotice && (
+        <div
+          role="status"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-[#2B1B40] text-white text-xs font-semibold shadow-xl border border-[#5B44A8]"
+        >
+          Saved to Highlights!
+        </div>
+      )}
       {
         selectionMenu && (
           <div
-            className="fixed z-50 -translate-x-1/2 -translate-y-full flex flex-wrap items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#2B1B40] text-white shadow-2xl border border-[#4A346B] max-w-[92vw]"
-            style={{ left: selectionMenu.x, top: selectionMenu.y }}
+            className="fixed z-50 left-1/2 bottom-4 -translate-x-1/2 sm:bottom-auto sm:-translate-y-full flex flex-wrap items-center justify-center gap-1 px-2.5 py-1.5 rounded-2xl bg-[#2B1B40] text-white shadow-2xl border border-[#4A346B] w-[94vw] sm:w-auto max-w-[94vw]"
+            style={
+              typeof window !== 'undefined' && window.innerWidth >= 640
+                ? { left: selectionMenu.x, top: selectionMenu.y }
+                : undefined
+            }
           >
+            <button
+              type="button"
+              onClick={() => {
+                onAddHighlight?.({
+                  bookId: book?.id || book?.slug || bookTitle,
+                  slug: book?.slug || null,
+                  bookTitle,
+                  author: bookAuthor,
+                  quote: selectionMenu.text,
+                  page: selectionMenu.pageNumber || activePageNum,
+                });
+                setHighlightNotice(true);
+                setTimeout(() => setHighlightNotice(false), 2200);
+                setSelectionMenu(null);
+                window.getSelection?.()?.removeAllRanges?.();
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-[#FFD166] text-[#1F1733] hover:bg-[#FFE08A] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Highlighter className="w-3 h-3" />
+              <span>Highlight</span>
+            </button>
             {[
               { action: 'explain', label: 'Explain', prompt: 'Explain this selected text clearly.' },
               { action: 'simplify', label: 'Simplify', prompt: 'Simplify this selected text in plain language.' },
