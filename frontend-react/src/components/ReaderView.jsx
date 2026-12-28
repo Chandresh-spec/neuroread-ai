@@ -315,7 +315,25 @@ export default function ReaderView({
 
   const [spreadIndex, setSpreadIndex] = useState(0); // 0-based spread index
   const [singlePageIndex, setSinglePageIndex] = useState(0);
-  const [viewMode, setViewMode] = useState(isSimulatedMobile ? 'single' : 'spread'); // single | spread | list
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () => isSimulatedMobile || (typeof window !== 'undefined' && window.innerWidth < 640)
+  );
+  const [viewMode, setViewMode] = useState(
+    () => (isSimulatedMobile || (typeof window !== 'undefined' && window.innerWidth < 640) ? 'list' : 'spread')
+  ); // single | spread | list
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      const mobile = isSimulatedMobile || window.innerWidth < 640;
+      setIsMobileViewport(mobile);
+      if (mobile) {
+        setViewMode((prev) => (prev === 'spread' ? 'list' : prev));
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [isSimulatedMobile]);
   const [zoom, setZoom] = useState(100);
   const [isTurning, setIsTurning] = useState(null); // 'next' | 'prev' | null
   const [pageInput, setPageInput] = useState('1');
@@ -1145,11 +1163,11 @@ export default function ReaderView({
                   Layout
                 </span>
                 <div
-                  className={`grid ${!isSimulatedMobile ? 'grid-cols-2' : 'grid-cols-1'} gap-1 p-1 rounded-xl border ${
+                  className={`grid grid-cols-2 gap-1 p-1 rounded-xl border ${
                     isDark ? 'bg-[#12111D] border-[#2B293E]' : 'bg-[#F5F4F9] border-[#E6E4EF]'
                   }`}
                 >
-                  {!isSimulatedMobile && (
+                  {!isMobileViewport && (
                     <button
                       type="button"
                       onClick={() => setViewMode('spread')}
@@ -1169,8 +1187,24 @@ export default function ReaderView({
                   )}
                   <button
                     type="button"
-                    onClick={() => setViewMode('single')}
+                    onClick={() => setViewMode('list')}
                     className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                      viewMode === 'list'
+                        ? isDark
+                          ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
+                          : 'bg-white text-[#4B3AE8] shadow-xs font-semibold'
+                        : isDark
+                          ? 'text-[#9E9AB8] hover:text-white'
+                          : 'text-[#6E687A] hover:text-[#141416]'
+                    }`}
+                  >
+                    <AlignJustify className="w-3.5 h-3.5" />
+                    <span>Scrollable</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('single')}
+                    className={`${!isMobileViewport ? 'col-span-2' : ''} inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                       viewMode === 'single'
                         ? isDark
                           ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
