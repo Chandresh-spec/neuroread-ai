@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Loader2,
   Lock,
   Search,
   ChevronUp,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { libraryBooks, libraryGenres } from '../data/libraryBooksData';
 import { bookstoreApi } from '../utils/bookstoreApi';
+import { paymentsApi, loadRazorpayScript } from '../utils/paymentsApi';
 import { matchesBookSearch } from '../utils/bookSearch';
 
 function LibraryCover({ src, alt, className = '' }) {
@@ -114,6 +116,8 @@ export default function LibrarySection({ onOpenReader }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedBookId, setSelectedBookId] = useState(null);
   const [purchaseToast, setPurchaseToast] = useState('');
+  const [purchaseError, setPurchaseError] = useState('');
+  const [buyingBookId, setBuyingBookId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Multi-filter state
@@ -232,20 +236,88 @@ export default function LibrarySection({ onOpenReader }) {
     setCurrentPage(1);
   }, [searchQuery, selectedGenre, selectedPrice, selectedFormat, selectedTime, moreFilters]);
 
-  const handleBuyBook = (book) => {
-    setBooks((prev) =>
-      prev.map((b) =>
-        b.id === book.id
-          ? {
-              ...b,
-              isPurchased: true,
-              chapters: b.chapters.map((ch) => ({ ...ch, status: 'Unlocked' })),
-            }
-          : b
-      )
-    );
-    setPurchaseToast(`"${book.title}" unlocked! All chapters are now ready to read.`);
-    setTimeout(() => setPurchaseToast(''), 3000);
+  const handleBuyBook = async (book) => {
+    setPurchaseError('');
+    setPurchaseToast('');
+    if (!book || book.isFree) {
+      onOpenReader?.(book);
+      return;
+    }
+    if (!book.slug) {
+      setPurchaseError('This book is not available for online payment yet.');
+      return;
+    }
+
+    setBuyingBookId(book.id);
+    try {
+      const ready = await loadRazorpayScript();
+      if (!ready || !window.Razorpay) {
+        throw new Error('Could not load Razorpay Checkout. Check your internet connection.');
+      }
+
+      const orderResp = await paymentsApi.createBookOrder({ slug: book.slug, mode: 'buy' });
+      const rzp = orderResp?.razorpay;
+      if (!rzp?.key_id || !rzp?.order_id) {
+        throw new Error('Payment gateway is not configured on the server.');
+      }
+
+      const instance = new window.Razorpay({
+        key: rzp.key_id,
+        amount: rzp.amount,
+        currency: rzp.currency || 'INR',
+        name: 'NeuroReader',
+        description: `${book.title} (e-book purchase)`,
+        order_id: rzp.order_id,
+        theme: { color: '#4B3AE8' },
+        handler: async (response) => {
+          setPurchaseToast('Verifying payment securely...');
+          try {
+            await paymentsApi.verifyBookPayment({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            setBooks((prev) =>
+              prev.map((b) =>
+                b.id === book.id
+                  ? {
+                      ...b,
+                      isPurchased: true,
+                      chapters: b.chapters.map((ch) => ({ ...ch, status: 'Unlocked' })),
+                    }
+                  : b
+              )
+            );
+            setPurchaseToast(`Payment verified! "${book.title}" is now unlocked in your library.`);
+            setTimeout(() => setPurchaseToast(''), 4000);
+          } catch (err) {
+            setPurchaseToast('');
+            setPurchaseError(err?.message || 'Payment verification failed.');
+          } finally {
+            setBuyingBookId(null);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setBuyingBookId(null);
+            setPurchaseToast('');
+          },
+        },
+      });
+      instance.on('payment.failed', (resp) => {
+        setBuyingBookId(null);
+        setPurchaseToast('');
+        setPurchaseError(resp?.error?.description || 'Payment failed. Please try again.');
+      });
+      instance.open();
+    } catch (err) {
+      setBuyingBookId(null);
+      setPurchaseError(
+        err?.status === 401
+          ? 'Please sign in to purchase this book.'
+          : err?.message || 'Unable to start payment.'
+      );
+    }
   };
 
   // Helper: Filter chip styling in light editorial palette
@@ -489,6 +561,12 @@ export default function LibrarySection({ onOpenReader }) {
           <span>Back to Library</span>
         </button>
 
+        {purchaseError && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold">
+            {purchaseError}
+          </div>
+        )}
+
         {purchaseToast && (
           <div className="bg-[#EBE8FD] border border-[#3A2AD9]/30 text-[#3A2AD9] px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2">
             <Check className="w-4 h-4 flex-shrink-0" />
@@ -557,10 +635,14 @@ export default function LibrarySection({ onOpenReader }) {
               ) : (
                 <>
                   <button
+                    disabled={buyingBookId === selectedBook.id}
                     onClick={() => handleBuyBook(selectedBook)}
-                    className="bg-[#141416] hover:bg-[#2a2a2f] text-white font-bold text-xs sm:text-sm px-6 py-2.5 rounded-full transition-all shadow-sm active:scale-95"
+                    className="bg-[#141416] hover:bg-[#2a2a2f] disabled:opacity-60 text-white font-bold text-xs sm:text-sm px-6 py-2.5 rounded-full transition-all shadow-sm active:scale-95 inline-flex items-center gap-2 cursor-pointer"
                   >
-                    Buy now
+                    {buyingBookId === selectedBook.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>
+                      {buyingBookId === selectedBook.id ? 'Opening Razorpay...' : 'Buy now'}
+                    </span>
                   </button>
                   <button
                     onClick={() => onOpenReader(selectedBook)}
