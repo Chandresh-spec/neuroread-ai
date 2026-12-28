@@ -22,6 +22,7 @@ import {
   Plus,
   Quote,
   ScanLine,
+  Settings,
   Sparkles,
   Sun,
   User,
@@ -403,7 +404,27 @@ export default function ReaderView({
   };
   const [isContentsOpen, setIsContentsOpen] = useState(false);
   const [isTypographyOpen, setIsTypographyOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const settingsRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!isSettingsOpen) return;
+    const handleOutside = (e) => {
+      if (settingsRef.current && !settingsRef.current.contains(e.target)) {
+        setIsSettingsOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setIsSettingsOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isSettingsOpen]);
   const [mobilePane, setMobilePane] = useState('reader'); // reader | assistant
 
   // Typography & theme settings
@@ -1104,101 +1125,225 @@ export default function ReaderView({
           </button>
         </div>
 
-        {/* Right: Quick Tool Icons + Dark Mode Pill */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-          <div
-            className={`hidden sm:flex items-center gap-0.5 p-1 rounded-full border ${isDark
-              ? 'bg-[#1B1A29] border-[#2B293E]'
-              : 'bg-[#F5F4F9] border-[#E6E4EF]'
-              }`}
-          >
-            <button
-              type="button"
-              onClick={handleToggleBookmark}
-              title={isBookmarked ? 'Remove bookmark' : 'Bookmark this spread'}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isBookmarked
-                ? isDark
-                  ? 'bg-[#2C2559] text-[#B8AEFF]'
-                  : 'bg-[#EFEBFD] text-[#4B3AE8]'
-                : isDark
-                  ? 'text-[#9E9AB8] hover:text-white'
-                  : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
-                }`}
-            >
-              <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleReadAloud}
-              title={isReadingAloud ? 'Stop reading aloud' : 'Read this page aloud'}
-              aria-label={isReadingAloud ? 'Stop reading aloud' : 'Read this page aloud'}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isReadingAloud
-                ? 'bg-[#4B3AE8] text-white'
-                : isDark
-                  ? 'text-[#9E9AB8] hover:text-white'
-                  : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
-                }`}
-            >
-              {isReadingAloud ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleFocusLine}
-              title={isFocusOn ? 'Turn off focus line' : 'Turn on focus line'}
-              aria-label={isFocusOn ? 'Turn off focus line' : 'Turn on focus line'}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isFocusOn
-                ? isDark
-                  ? 'bg-[#2C2559] text-[#B8AEFF]'
-                  : 'bg-[#EFEBFD] text-[#4B3AE8]'
-                : isDark
-                  ? 'text-[#9E9AB8] hover:text-white'
-                  : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
-                }`}
-            >
-              <ScanLine className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isDark
-                ? 'text-[#9E9AB8] hover:text-white'
-                : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
-                }`}
-            >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenProfile}
-              title="Account"
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isDark
-                ? 'text-[#9E9AB8] hover:text-white'
-                : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
-                }`}
-            >
-              <User className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {/* Primary Dark / Light mode pill (matches Figma top-right) */}
+        {/* Right: Single Settings Button + Popover Menu */}
+        <div ref={settingsRef} className="relative flex items-center shrink-0">
           <button
             type="button"
-            onClick={toggleDarkMode}
-            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer ${isDark
-              ? 'bg-[#1B1A29] border-[#2B293E] text-[#ECEAF5] hover:bg-[#252339]'
-              : 'bg-white border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F7F6FA]'
-              }`}
+            onClick={() => setIsSettingsOpen((prev) => !prev)}
+            aria-expanded={isSettingsOpen}
+            aria-haspopup="menu"
+            aria-label="Reader settings"
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
+              isSettingsOpen
+                ? 'bg-[#4B3AE8] border-[#4B3AE8] text-white shadow-sm'
+                : isDark
+                  ? 'bg-[#1B1A29] border-[#2B293E] text-[#ECEAF5] hover:bg-[#252339]'
+                  : 'bg-white border-[#E6E4EF] text-[#141416] hover:bg-[#F5F4F9]'
+            }`}
           >
-            {isDark ? <Sun className="w-3.5 h-3.5 text-[#FFD166]" /> : <Moon className="w-3.5 h-3.5 text-[#6E687A]" />}
-            <span className="hidden sm:inline">{isDark ? 'Light mode' : 'Dark mode'}</span>
+            <Settings className={`w-4 h-4 transition-transform duration-200 ${isSettingsOpen ? 'rotate-45' : ''}`} />
+            <span>Settings</span>
           </button>
+
+          {isSettingsOpen && (
+            <div
+              role="menu"
+              className={`absolute right-0 top-[calc(100%+10px)] z-50 w-[292px] rounded-2xl border p-4 shadow-[0_18px_48px_rgba(12,10,28,0.28)] space-y-4 ${
+                isDark
+                  ? 'bg-[#181726] border-[#2B293E] text-[#ECEAF5]'
+                  : 'bg-white border-[#E6E4EF] text-[#141416]'
+              }`}
+            >
+              {/* Appearance */}
+              <div className="flex items-center justify-between gap-3">
+                <span className={`text-xs font-semibold ${isDark ? 'text-[#C8C4DE]' : 'text-[#3F3F46]'}`}>
+                  Appearance
+                </span>
+                <button
+                  type="button"
+                  onClick={toggleDarkMode}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
+                    isDark
+                      ? 'bg-[#222036] border-[#353252] text-[#ECEAF5] hover:bg-[#2C2A45]'
+                      : 'bg-[#F5F4F9] border-[#E6E4EF] text-[#3F3F46] hover:bg-[#ECEAF5]'
+                  }`}
+                >
+                  {isDark ? <Sun className="w-3.5 h-3.5 text-[#FFD166]" /> : <Moon className="w-3.5 h-3.5 text-[#6E687A]" />}
+                  <span>{isDark ? 'Light mode' : 'Dark mode'}</span>
+                </button>
+              </div>
+
+              {/* Layout */}
+              <div className="space-y-2">
+                <span className={`block text-xs font-semibold ${isDark ? 'text-[#C8C4DE]' : 'text-[#3F3F46]'}`}>
+                  Layout
+                </span>
+                <div
+                  className={`grid ${!isSimulatedMobile ? 'grid-cols-2' : 'grid-cols-1'} gap-1 p-1 rounded-xl border ${
+                    isDark ? 'bg-[#12111D] border-[#2B293E]' : 'bg-[#F5F4F9] border-[#E6E4EF]'
+                  }`}
+                >
+                  {!isSimulatedMobile && (
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('spread')}
+                      className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                        viewMode === 'spread'
+                          ? isDark
+                            ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
+                            : 'bg-white text-[#4B3AE8] shadow-xs font-semibold'
+                          : isDark
+                            ? 'text-[#9E9AB8] hover:text-white'
+                            : 'text-[#6E687A] hover:text-[#141416]'
+                      }`}
+                    >
+                      <Columns2 className="w-3.5 h-3.5" />
+                      <span>Book view</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('single')}
+                    className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                      viewMode === 'single'
+                        ? isDark
+                          ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
+                          : 'bg-white text-[#4B3AE8] shadow-xs font-semibold'
+                        : isDark
+                          ? 'text-[#9E9AB8] hover:text-white'
+                          : 'text-[#6E687A] hover:text-[#141416]'
+                    }`}
+                  >
+                    <File className="w-3.5 h-3.5" />
+                    <span>Single page</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Zoom */}
+              <div className="flex items-center justify-between gap-3">
+                <span className={`text-xs font-semibold ${isDark ? 'text-[#C8C4DE]' : 'text-[#3F3F46]'}`}>
+                  Zoom
+                </span>
+                <div className="inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.max(80, z - 10))}
+                    aria-label="Zoom out"
+                    className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                      isDark
+                        ? 'border-[#2B293E] text-[#ECEAF5] hover:bg-[#252339]'
+                        : 'border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F5F4F9]'
+                    }`}
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className={`w-11 text-center text-xs font-bold tabular-nums ${isDark ? 'text-white' : 'text-[#141416]'}`}>
+                    {zoom}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.min(130, z + 10))}
+                    aria-label="Zoom in"
+                    className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                      isDark
+                        ? 'border-[#2B293E] text-[#ECEAF5] hover:bg-[#252339]'
+                        : 'border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F5F4F9]'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className={`border-t ${isDark ? 'border-[#262436]' : 'border-[#EAE8F2]'}`} />
+
+              {/* Reading Tools */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleBookmark}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                    isBookmarked
+                      ? isDark
+                        ? 'bg-[#2C2559] border-[#4B3AE8]/50 text-[#C4BDFF]'
+                        : 'bg-[#EFEBFD] border-[#D5CCFA] text-[#4B3AE8]'
+                      : isDark
+                        ? 'bg-[#12111D] border-[#2B293E] text-[#D4D0E8] hover:bg-[#222036]'
+                        : 'bg-[#F7F6FA] border-[#E6E4EF] text-[#3F3F46] hover:bg-[#ECEAF5]'
+                  }`}
+                >
+                  <Bookmark className={`w-3.5 h-3.5 shrink-0 ${isBookmarked ? 'fill-current' : ''}`} />
+                  <span className="truncate">{isBookmarked ? 'Bookmarked' : 'Bookmark'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleReadAloud}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                    isReadingAloud
+                      ? 'bg-[#4B3AE8] border-[#4B3AE8] text-white'
+                      : isDark
+                        ? 'bg-[#12111D] border-[#2B293E] text-[#D4D0E8] hover:bg-[#222036]'
+                        : 'bg-[#F7F6FA] border-[#E6E4EF] text-[#3F3F46] hover:bg-[#ECEAF5]'
+                  }`}
+                >
+                  {isReadingAloud ? <VolumeX className="w-3.5 h-3.5 shrink-0" /> : <Volume2 className="w-3.5 h-3.5 shrink-0" />}
+                  <span className="truncate">{isReadingAloud ? 'Stop audio' : 'Read aloud'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleFocusLine}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                    isFocusOn
+                      ? isDark
+                        ? 'bg-[#2C2559] border-[#4B3AE8]/50 text-[#C4BDFF]'
+                        : 'bg-[#EFEBFD] border-[#D5CCFA] text-[#4B3AE8]'
+                      : isDark
+                        ? 'bg-[#12111D] border-[#2B293E] text-[#D4D0E8] hover:bg-[#222036]'
+                        : 'bg-[#F7F6FA] border-[#E6E4EF] text-[#3F3F46] hover:bg-[#ECEAF5]'
+                  }`}
+                >
+                  <ScanLine className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Focus line</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleFullscreen();
+                    setIsSettingsOpen(false);
+                  }}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                    isDark
+                      ? 'bg-[#12111D] border-[#2B293E] text-[#D4D0E8] hover:bg-[#222036]'
+                      : 'bg-[#F7F6FA] border-[#E6E4EF] text-[#3F3F46] hover:bg-[#ECEAF5]'
+                  }`}
+                >
+                  {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 shrink-0" /> : <Maximize2 className="w-3.5 h-3.5 shrink-0" />}
+                  <span className="truncate">{isFullscreen ? 'Exit full' : 'Fullscreen'}</span>
+                </button>
+              </div>
+
+              {/* Account */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSettingsOpen(false);
+                  onOpenProfile?.();
+                }}
+                className={`w-full flex items-center justify-center gap-2 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                  isDark
+                    ? 'bg-[#12111D] border-[#2B293E] text-[#ECEAF5] hover:bg-[#222036]'
+                    : 'bg-[#F7F6FA] border-[#E6E4EF] text-[#141416] hover:bg-[#ECEAF5]'
+                }`}
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Account</span>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -1251,64 +1396,17 @@ export default function ReaderView({
             panelPosition === 'left' ? 'lg:order-2' : 'lg:order-1'
           } flex-1 min-h-0 flex-col overflow-hidden min-w-0 relative lg:h-[calc(100vh-68px)]`}
         >
-          {/* Document & Layout Sub-header (Figma Design) */}
-          <div className="flex-shrink-0 px-4 sm:px-6 lg:px-8 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h1
-                className={`text-lg sm:text-[22px] font-bold leading-tight tracking-tight truncate ${isDark ? 'text-white' : 'text-[#141416]'
-                  }`}
-              >
-                {bookTitle}
-              </h1>
-              <p className={`text-xs mt-0.5 truncate ${isDark ? 'text-[#9E9AB8]' : 'text-[#6E687A]'}`}>
-                {bookAuthor}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2.5 shrink-0">
-              <span className={`hidden sm:inline text-xs font-medium ${isDark ? 'text-[#9E9AB8]' : 'text-[#6E687A]'}`}>
-                Layout
-              </span>
-              <div
-                className={`inline-flex items-center gap-0.5 p-1 rounded-full border ${isDark
-                  ? 'bg-[#1B1A29] border-[#2B293E]'
-                  : 'bg-[#ECEAF3] border-[#E0DCEB]'
-                  }`}
-              >
-                {!isSimulatedMobile && (
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('spread')}
-                    className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${viewMode === 'spread'
-                      ? isDark
-                        ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
-                        : 'bg-white text-[#4B3AE8] shadow-xs font-semibold'
-                      : isDark
-                        ? 'text-[#9E9AB8] hover:text-white'
-                        : 'text-[#6E687A] hover:text-[#141416]'
-                      }`}
-                  >
-                    <Columns2 className="w-3.5 h-3.5" />
-                    <span>Book view</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setViewMode('single')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${viewMode === 'single'
-                    ? isDark
-                      ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
-                      : 'bg-white text-[#4B3AE8] shadow-xs font-semibold'
-                    : isDark
-                      ? 'text-[#9E9AB8] hover:text-white'
-                      : 'text-[#6E687A] hover:text-[#141416]'
-                    }`}
-                >
-                  <File className="w-3.5 h-3.5" />
-                  <span>Single page</span>
-                </button>
-              </div>
-            </div>
+          {/* Document Title Sub-header */}
+          <div className="flex-shrink-0 px-4 sm:px-6 lg:px-8 pt-3 pb-1.5 min-w-0">
+            <h1
+              className={`text-lg sm:text-[22px] font-bold leading-tight tracking-tight truncate ${isDark ? 'text-white' : 'text-[#141416]'
+                }`}
+            >
+              {bookTitle}
+            </h1>
+            <p className={`text-xs mt-0.5 truncate ${isDark ? 'text-[#9E9AB8]' : 'text-[#6E687A]'}`}>
+              {bookAuthor}
+            </p>
           </div>
 
           {/* Scrollable Book Content Area */}
