@@ -10,6 +10,7 @@ import {
   BookOpen,
   Headphones,
   AlignJustify,
+  Loader2,
   Lock,
   Star,
   ThumbsUp,
@@ -19,6 +20,7 @@ import {
 import HomeBookCover from './HomeBookCover';
 import BookCommentsPage from './BookCommentsPage';
 import { trendingBooks, freeClassicBooks } from '../data/homeBooksData';
+import { paymentsApi, loadRazorpayScript } from '../utils/paymentsApi';
 
 const DEFAULT_CHAPTERS = [
   { num: '01', title: 'Starting where you are', access: 'Free sample', isFree: true },
@@ -73,6 +75,9 @@ export default function BookDetailPage({
   const [helpfulVoted, setHelpfulVoted] = useState({});
   const [commentText, setCommentText] = useState('');
   const [actionToast, setActionToast] = useState('');
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [unlockedAfterPay, setUnlockedAfterPay] = useState(false);
   const commentBoxRef = useRef(null);
   const nextChapterRef = useRef(null);
 
@@ -130,24 +135,92 @@ export default function BookDetailPage({
     setTimeout(() => setActionToast(''), 3500);
   };
 
+  const startBookRazorpayCheckout = async (mode) => {
+    setCheckoutError('');
+    setActionToast('');
+    if (!book?.slug) {
+      setCheckoutError('This book cannot be purchased right now.');
+      return;
+    }
+
+    setCheckoutBusy(true);
+    try {
+      const ready = await loadRazorpayScript();
+      if (!ready || !window.Razorpay) {
+        throw new Error('Could not load Razorpay Checkout. Check your connection.');
+      }
+
+      const orderResp = await paymentsApi.createBookOrder({ slug: book.slug, mode });
+      const rzp = orderResp?.razorpay;
+      if (!rzp?.key_id || !rzp?.order_id) {
+        throw new Error('Payment gateway is not configured on the server.');
+      }
+
+      const instance = new window.Razorpay({
+        key: rzp.key_id,
+        amount: rzp.amount,
+        currency: rzp.currency || 'INR',
+        name: 'NeuroReader',
+        description: `${book.title} (${mode === 'rent' ? '14-day rental' : 'e-book purchase'})`,
+        order_id: rzp.order_id,
+        theme: { color: '#4B3AE8' },
+        handler: async (response) => {
+          setActionToast('Verifying payment securely...');
+          try {
+            await paymentsApi.verifyBookPayment({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            setUnlockedAfterPay(true);
+            setActionToast('Payment confirmed! Book unlocked in your library.');
+            onStartReading?.(book);
+          } catch (err) {
+            setActionToast('');
+            setCheckoutError(err?.message || 'Payment verification failed.');
+          } finally {
+            setCheckoutBusy(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setCheckoutBusy(false);
+            setActionToast('');
+          },
+        },
+      });
+      instance.on('payment.failed', (resp) => {
+        setCheckoutBusy(false);
+        setActionToast('');
+        setCheckoutError(resp?.error?.description || 'Payment failed. Please try again.');
+      });
+      instance.open();
+    } catch (err) {
+      setCheckoutBusy(false);
+      setCheckoutError(
+        err?.status === 401
+          ? 'Please sign in to buy or rent this book.'
+          : err?.message || 'Could not start payment.'
+      );
+    }
+  };
+
   const handlePrimaryPurchase = () => {
-    if (isFree) {
+    if (isFree || unlockedAfterPay || book?.hasAccess) {
       onStartReading?.(book);
       return;
     }
-    if (onBookAction) {
-      onBookAction(book, purchaseMode);
-    } else {
-      onStartReading?.(book);
-    }
+    startBookRazorpayCheckout(purchaseMode);
   };
 
   const handleSecondaryPurchase = () => {
     const nextMode = purchaseMode === 'buy' ? 'rent' : 'buy';
     setPurchaseMode(nextMode);
-    if (onBookAction) {
-      onBookAction(book, nextMode);
+    if (isFree || unlockedAfterPay || book?.hasAccess) {
+      onStartReading?.(book);
+      return;
     }
+    startBookRazorpayCheckout(nextMode);
   };
 
   if (!book) return null;
@@ -186,6 +259,15 @@ export default function BookDetailPage({
           BOOK DETAILS
         </span>
       </div>
+
+      {checkoutError && (
+        <div
+          role="alert"
+          className="mb-6 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-medium text-rose-700"
+        >
+          {checkoutError}
+        </div>
+      )}
 
       {actionToast && (
         <div
@@ -371,14 +453,22 @@ export default function BookDetailPage({
 
             <button
               type="button"
+              disabled={checkoutBusy}
               onClick={handlePrimaryPurchase}
-              className="w-full py-3 px-4 rounded-xl bg-[#4B3AE8] hover:bg-[#3C2CD6] text-white text-sm font-bold transition-all shadow-sm active:scale-[0.99]"
+              className="w-full py-3 px-4 rounded-xl bg-[#4B3AE8] hover:bg-[#3C2CD6] disabled:opacity-60 text-white text-sm font-bold transition-all shadow-sm active:scale-[0.99] inline-flex items-center justify-center gap-2 cursor-pointer"
             >
-              {isFree
-                ? 'Start reading for free'
-                : purchaseMode === 'buy'
-                ? `Buy now · ₹${buyPrice}`
-                : `Rent now · ₹${rentPrice}`}
+              {checkoutBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>
+                {isFree
+                  ? 'Start reading for free'
+                  : unlockedAfterPay || book?.hasAccess
+                  ? 'Read now'
+                  : checkoutBusy
+                  ? 'Opening Razorpay...'
+                  : purchaseMode === 'buy'
+                  ? `Buy now · ₹${buyPrice}`
+                  : `Rent now · ₹${rentPrice}`}
+              </span>
             </button>
 
             {!isFree && (

@@ -1,6 +1,8 @@
 from django.urls import path
 
 from payments.views import (
+    BookOrderCreateView,
+    BookPaymentVerifyView,
     CreditWalletView,
     EntitlementMeView,
     InternalConsumeCreditsView,
@@ -27,6 +29,8 @@ urlpatterns = [
     # Orders & Payments
     path("orders/", OrderCreateView.as_view(), name="payments-order-create"),
     path("orders/<uuid:order_id>/", OrderDetailView.as_view(), name="payments-order-detail"),
+    path("books/orders/", BookOrderCreateView.as_view(), name="payments-book-order-create"),
+    path("books/verify/", BookPaymentVerifyView.as_view(), name="payments-book-verify"),
     path("payments/verify/", PaymentVerifyView.as_view(), name="payments-verify"),
     path("payments/history/", PaymentHistoryView.as_view(), name="payments-history"),
     # Subscriptions

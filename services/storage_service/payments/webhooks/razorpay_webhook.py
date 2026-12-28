@@ -113,6 +113,11 @@ class RazorpayWebhookView(APIView):
                         "status": Payment.Status.CAPTURED,
                     },
                 )
+            if order.order_type == Order.OrderType.BOOK_PURCHASE:
+                from payments.services.book_order_service import grant_book_access_for_order
+                grant_book_access_for_order(order, payment)
+                return
+
             item = order.items.select_related("plan").first()
             plan = item.plan if item and item.plan else SubscriptionPlan.objects.filter(
                 slug=order.metadata.get("plan_slug")

@@ -82,4 +82,16 @@ export const paymentsApi = {
     }),
   getMyEntitlements: () => request(`${PAYMENTS_BASE}/entitlements/me/`),
   getCreditWallet: () => request(`${PAYMENTS_BASE}/credits/wallet/`),
+
+  // Paid Bookstore Book Checkout (server-side price + HMAC signature verification)
+  createBookOrder: ({ slug, mode = 'buy' }) =>
+    request(`${PAYMENTS_BASE}/books/orders/`, {
+      method: 'POST',
+      body: JSON.stringify({ slug, mode }),
+    }),
+  verifyBookPayment: ({ razorpay_order_id, razorpay_payment_id, razorpay_signature }) =>
+    request(`${PAYMENTS_BASE}/books/verify/`, {
+      method: 'POST',
+      body: JSON.stringify({ razorpay_order_id, razorpay_payment_id, razorpay_signature }),
+    }),
 };

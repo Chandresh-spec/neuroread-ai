@@ -477,13 +477,23 @@ class StoreBookAccessView(APIView):
         if not book.pdf_object_key:
             raise StorageError("Book PDF is not yet available.", code="MISSING_PDF", status_code=404)
 
-        access_type = "FREE" if book.is_free else "PURCHASED"
-        BookAccess.objects.get_or_create(
-            user_uuid=request.user.user_uuid,
-            book=book,
-            defaults={"access_type": access_type},
-        )
-        Book.objects.filter(id=book.id).update(popularity_score=book.popularity_score + 1)
+        if not book.is_free:
+            existing = BookAccess.objects.filter(user_uuid=request.user.user_uuid, book=book).first()
+            if not existing:
+                raise StorageError(
+                    "Payment required to unlock this book.",
+                    code="PAYMENT_REQUIRED",
+                    status_code=402,
+                )
+            access_type = existing.access_type
+        else:
+            access_type = "FREE"
+            BookAccess.objects.get_or_create(
+                user_uuid=request.user.user_uuid,
+                book=book,
+                defaults={"access_type": access_type},
+            )
+            Book.objects.filter(id=book.id).update(popularity_score=book.popularity_score + 1)
 
         url, provider = get_signed_pdf_url(
             object_key=book.pdf_object_key,

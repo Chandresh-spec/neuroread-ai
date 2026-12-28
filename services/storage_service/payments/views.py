@@ -19,6 +19,7 @@ from payments.serializers import (
     UserEntitlementSerializer,
     VerifyPaymentRequestSerializer,
 )
+from payments.services.book_order_service import create_order_for_book, verify_and_grant_book_purchase
 from payments.services.cache_service import get_cached_entitlement, set_cached_entitlement
 from payments.services.entitlement_service import consume_ai_credits, get_or_create_entitlement
 from payments.services.order_service import create_order_for_plan
@@ -250,3 +251,58 @@ class InternalConsumeCreditsView(APIView):
         ser.is_valid(raise_exception=True)
         tx = consume_ai_credits(**ser.validated_data)
         return Response(AICreditTransactionSerializer(tx).data)
+
+
+class BookOrderCreateView(APIView):
+    """POST /api/v1/books/orders/ — Server-side Razorpay order for buying/renting a paid book."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        slug = str(request.data.get("slug") or "").strip()
+        mode = str(request.data.get("mode") or "buy").strip().lower()
+        if not slug:
+            raise StorageError("Book slug is required.", code="SLUG_REQUIRED", status_code=400)
+        order, book = create_order_for_book(
+            user_uuid=request.user.user_uuid,
+            slug=slug,
+            mode=mode,
+            request_id=request.headers.get("X-Request-ID", ""),
+        )
+        return Response(
+            {
+                "order": OrderSerializer(order).data,
+                "book": {"slug": book.slug, "title": book.title},
+                "razorpay": {
+                    "key_id": settings.RAZORPAY_KEY_ID,
+                    "order_id": order.razorpay_order_id,
+                    "amount": order.total_paise,
+                    "currency": order.currency,
+                },
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class BookPaymentVerifyView(APIView):
+    """POST /api/v1/books/verify/ — Verify Razorpay payment & grant BookAccess ONLY after capture."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        ser = VerifyPaymentRequestSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        payment, access = verify_and_grant_book_purchase(
+            user_uuid=request.user.user_uuid,
+            razorpay_order_id=ser.validated_data["razorpay_order_id"],
+            razorpay_payment_id=ser.validated_data["razorpay_payment_id"],
+            razorpay_signature=ser.validated_data["razorpay_signature"],
+            request_id=request.headers.get("X-Request-ID", ""),
+        )
+        return Response(
+            {
+                "status": "unlocked",
+                "access_type": access.access_type,
+                "payment": PaymentSerializer(payment).data,
+            }
+        )
