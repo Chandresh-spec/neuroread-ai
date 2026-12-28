@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 
 const CACHE_PREFIX = 'nr_rq_cache_v1:';
-const PUBLIC_CACHE_KEYS = new Set(['trending-books', 'most-read-books', 'library-books']);
+const PUBLIC_CACHE_KEYS = new Set(['trending-books', 'most-read-books', 'library-books', 'payments-plans']);
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 
 export const queryClient = new QueryClient({

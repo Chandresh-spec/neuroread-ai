@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check,
   ArrowRight,
@@ -27,10 +27,6 @@ export default function PremiumSection({ isPlansOpen: controlledOpen, onOpenChan
   const [activeTab, setActiveTab] = useState('plans'); // plans | billing
   const [billingInterval, setBillingInterval] = useState('MONTHLY'); // MONTHLY | YEARLY
 
-  const [plans, setPlans] = useState([]);
-  const [entitlements, setEntitlements] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [checkoutState, setCheckoutState] = useState({ status: 'idle', message: '' }); // idle | processing | success | error
   const [cancelling, setCancelling] = useState(false);
 
@@ -40,27 +36,55 @@ export default function PremiumSection({ isPlansOpen: controlledOpen, onOpenChan
     onOpenChange?.(val);
   };
 
-  const refreshBillingData = async () => {
-    setLoading(true);
-    try {
-      const [planList, entRes, histRes] = await Promise.all([
-        paymentsApi.getPlans().catch(() => []),
-        paymentsApi.getMyEntitlements().catch(() => null),
-        paymentsApi.getPaymentHistory().catch(() => []),
-      ]);
-      if (Array.isArray(planList)) setPlans(planList);
-      if (entRes && !entRes.error) setEntitlements(entRes);
-      if (Array.isArray(histRes)) setHistory(histRes);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Prefetch public plans once so clicking "Upgrade to Premium" opens instantly
   useEffect(() => {
-    if (isPlansOpen) {
-      refreshBillingData();
-    }
-  }, [isPlansOpen]);
+    queryClient.prefetchQuery({
+      queryKey: ['payments-plans'],
+      queryFn: () => paymentsApi.getPlans().catch(() => []),
+      staleTime: 15 * 60 * 1000,
+    });
+  }, [queryClient]);
+
+  const { data: plans = [], isLoading: plansLoading } = useQuery({
+    queryKey: ['payments-plans'],
+    queryFn: () => paymentsApi.getPlans().catch(() => []),
+    enabled: isPlansOpen,
+    staleTime: 15 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+  });
+
+  const { data: entitlements = null } = useQuery({
+    queryKey: ['payments-entitlements'],
+    queryFn: async () => {
+      const res = await paymentsApi.getMyEntitlements().catch(() => null);
+      return res && !res.error ? res : null;
+    },
+    enabled: isPlansOpen,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+  });
+
+  const { data: history = [] } = useQuery({
+    queryKey: ['payments-history'],
+    queryFn: async () => {
+      const res = await paymentsApi.getPaymentHistory().catch(() => []);
+      return Array.isArray(res) ? res : [];
+    },
+    enabled: isPlansOpen && activeTab === 'billing',
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+  });
+
+  // Only show full loading spinner if no cached plans exist yet
+  const loading = plansLoading && plans.length === 0;
+
+  const refreshBillingData = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['payments-entitlements'] }),
+      queryClient.invalidateQueries({ queryKey: ['payments-history'] }),
+      queryClient.invalidateQueries({ queryKey: ['payments-plans'] }),
+    ]);
+  };
 
   const visiblePlans = useMemo(() => {
     return plans.filter(
@@ -109,7 +133,7 @@ export default function PremiumSection({ isPlansOpen: controlledOpen, onOpenChan
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
             });
-            setEntitlements(verifyResp.entitlements);
+            queryClient.setQueryData(['payments-entitlements'], verifyResp.entitlements);
             await refreshBillingData();
             queryClient.invalidateQueries({ queryKey: ['storage-quota'] });
             setCheckoutState({
