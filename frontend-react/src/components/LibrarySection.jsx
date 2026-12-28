@@ -5,6 +5,8 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Loader2,
   Search,
   SlidersHorizontal,
@@ -123,6 +125,7 @@ function mapStoreBookToLibrary(book) {
     readTime: `${estMinutes} min read`,
     readingMinutes: estMinutes,
     pageCount: book.page_count || 0,
+    section: book.section || '',
     isFeatured: Boolean(book.is_featured),
     isPurchased: Boolean(book.has_access),
     description: book.description || '',
@@ -223,10 +226,37 @@ export default function LibrarySection({ onOpenReader, onSelectBook }) {
     (selectedFormat !== 'all' ? 1 : 0) +
     (selectedTime !== 'all' ? 1 : 0);
 
-  const featuredBook = useMemo(() => {
-    if (!books.length) return null;
-    return books.find((b) => b.isFeatured) || books[0];
+  const bannerBooks = useMemo(() => {
+    if (!books.length) return [];
+    const assigned = books.filter((b) => b.section === 'library_banner');
+    if (assigned.length > 0) return assigned.slice(0, 5);
+    const featuredFirst = [...books].sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured));
+    return featuredFirst.slice(0, 5);
   }, [books]);
+
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isBannerPaused, setIsBannerPaused] = useState(false);
+
+  useEffect(() => {
+    if (bannerBooks.length <= 1 || isBannerPaused) return;
+    const id = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % bannerBooks.length);
+    }, 5000);
+    return () => clearInterval(id);
+  }, [bannerBooks.length, isBannerPaused]);
+
+  const safeSlideIndex = bannerBooks.length ? activeSlide % bannerBooks.length : 0;
+  const featuredBook = bannerBooks[safeSlideIndex] || null;
+  const goPrevSlide = (e) => {
+    e.stopPropagation();
+    if (bannerBooks.length <= 1) return;
+    setActiveSlide((prev) => (prev - 1 + bannerBooks.length) % bannerBooks.length);
+  };
+  const goNextSlide = (e) => {
+    e.stopPropagation();
+    if (bannerBooks.length <= 1) return;
+    setActiveSlide((prev) => (prev + 1) % bannerBooks.length);
+  };
 
   const filteredBooks = useMemo(() => {
     let list = books.filter((book) => {
@@ -372,81 +402,165 @@ export default function LibrarySection({ onOpenReader, onSelectBook }) {
         </div>
       )}
 
-      {/* ── 2. Featured Real Book Hero Banner ───────────────────────────────── */}
+      {/* ── 2. Featured Library Banner Carousel (Admin picks up to 5) ───────── */}
       {featuredBook && (
         <section
-          onClick={() => (onSelectBook ? onSelectBook(featuredBook) : onOpenReader?.(featuredBook))}
-          className="relative overflow-hidden rounded-[22px] bg-gradient-to-r from-[#26143D] via-[#46216B] to-[#2F164D] px-6 sm:px-10 py-6 sm:py-8 text-white shadow-[0_18px_40px_rgba(38,20,61,0.22)] cursor-pointer group"
+          aria-label="Featured library books"
+          onMouseEnter={() => setIsBannerPaused(true)}
+          onMouseLeave={() => setIsBannerPaused(false)}
+          className="relative w-full"
         >
-          {/* Subtle concentric ring texture */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-12 top-1/2 -translate-y-1/2 w-[380px] h-[380px] rounded-full border border-white/10"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-2 top-1/2 -translate-y-1/2 w-[280px] h-[280px] rounded-full border border-white/10"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute right-14 top-1/2 -translate-y-1/2 w-44 h-44 rounded-full bg-[#8B5CF6]/25 blur-[60px]"
-          />
+          <div className="relative overflow-hidden rounded-2xl sm:rounded-[24px]">
+            <div
+              onClick={() => (onSelectBook ? onSelectBook(featuredBook) : onOpenReader?.(featuredBook))}
+              className="relative w-full rounded-2xl sm:rounded-[24px] bg-gradient-to-r from-[#14182E] via-[#24245C] to-[#4B3AE8] text-white overflow-hidden shadow-[0_14px_34px_rgba(20,16,44,0.18)] min-h-[240px] sm:min-h-[275px] lg:min-h-[300px] flex items-center cursor-pointer group transition-all duration-500"
+            >
+              {/* Ambient Glows */}
+              <div className="pointer-events-none absolute -top-20 left-1/3 w-72 h-72 rounded-full bg-white/10 blur-[80px]" />
+              <div className="pointer-events-none absolute -bottom-24 right-10 w-64 h-64 rounded-full bg-[#A29BFE]/20 blur-[90px]" />
 
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-            <div className="max-w-xl min-w-0">
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] uppercase text-[#D8C7FF] mb-2">
-                <Sparkles className="w-3 h-3" />
-                <span>Featured in your library</span>
-              </span>
-              <h2 className="font-editorial text-2xl sm:text-[36px] font-bold text-white leading-[1.12] tracking-tight truncate">
-                {featuredBook.title}
-              </h2>
-              <p className="text-xs sm:text-sm text-white/75 mt-2">
-                {featuredBook.author} · {featuredBook.genre} · {featuredBook.readTime}
-              </p>
-
-              <div className="mt-5 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (featuredBook.isFree || featuredBook.isPurchased) {
-                      onOpenReader?.(featuredBook);
-                    } else if (onSelectBook) {
-                      onSelectBook(featuredBook);
-                    } else {
-                      handleBuyBook(e, featuredBook);
-                    }
-                  }}
-                  className="inline-flex items-center gap-2 bg-white hover:bg-[#F3EEFF] text-[#2B1645] font-bold text-xs sm:text-sm px-5 py-2.5 rounded-full shadow-md transition-all active:scale-95 cursor-pointer"
-                >
-                  <span>
-                    {featuredBook.isFree || featuredBook.isPurchased
-                      ? 'Read book'
-                      : `Buy · ${featuredBook.priceLabel}`}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Tilted Real Book Cover */}
-            <div className="hidden sm:flex items-center justify-center flex-shrink-0 pr-2 lg:pr-8">
-              <div className="relative w-[108px] lg:w-[126px] aspect-[2/3] rounded-lg overflow-hidden shadow-[0_20px_38px_rgba(0,0,0,0.45)] ring-1 ring-white/20 transform rotate-6 group-hover:rotate-3 transition-transform duration-300 bg-[#3C1F5F]">
-                <LibraryCover
-                  src={featuredBook.coverUrl}
-                  alt={featuredBook.title}
-                  className="w-full h-full object-cover"
-                />
-                {!featuredBook.coverUrl && (
-                  <div className="absolute inset-0 flex flex-col justify-between p-3 text-white">
-                    <span className="text-[9px] uppercase tracking-wider text-white/70">E-book</span>
-                    <span className="font-editorial text-sm font-bold leading-tight line-clamp-3">
-                      {featuredBook.title}
-                    </span>
+              <div className="relative z-10 w-full px-5 py-7 sm:px-14 sm:py-8 lg:px-16 grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 items-center">
+                {/* Left Visual: Tilted Real Book Cover */}
+                <div className="hidden md:flex md:col-span-4 items-center justify-center">
+                  <div className="relative flex items-center justify-center h-[195px] lg:h-[225px] w-full">
+                    <div className="relative w-[118px] lg:w-[138px] aspect-[2/3] rounded-xl overflow-hidden shadow-[0_18px_36px_rgba(0,0,0,0.45)] border border-white/25 bg-[#1B1630] transform rotate-3 group-hover:rotate-0 transition-transform duration-300">
+                      <LibraryCover
+                        src={featuredBook.coverUrl}
+                        alt={featuredBook.title}
+                        className="w-full h-full object-cover"
+                      />
+                      {!featuredBook.coverUrl && (
+                        <div className="absolute inset-0 flex flex-col justify-between p-3 text-white bg-gradient-to-br from-[#2E2563] to-[#4B3AE8]">
+                          <span className="text-[9px] uppercase tracking-wider text-white/75">E-book</span>
+                          <span className="font-editorial text-sm font-bold leading-tight line-clamp-3">
+                            {featuredBook.title}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
+                </div>
+
+                {/* Right Editorial Content */}
+                <div className="md:col-span-8 flex flex-col justify-center min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold tracking-[0.14em] uppercase bg-white/15 backdrop-blur-xs border border-white/20 text-white px-2.5 py-1 rounded-full">
+                      <Sparkles className="w-3 h-3" />
+                      <span>Featured Pick</span>
+                    </span>
+                    <span className="text-[11px] font-medium text-white/80 bg-white/10 border border-white/15 px-2.5 py-1 rounded-full">
+                      {featuredBook.genre}
+                    </span>
+                    {featuredBook.readTime && (
+                      <span className="text-[11px] font-medium text-white/80 bg-white/10 border border-white/15 px-2.5 py-1 rounded-full">
+                        {featuredBook.readTime}
+                      </span>
+                    )}
+                  </div>
+
+                  <h2 className="font-editorial text-2xl sm:text-[34px] lg:text-[38px] font-bold text-white leading-[1.12] tracking-tight truncate">
+                    {featuredBook.title}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-white/80 mt-2 line-clamp-2 max-w-xl">
+                    {featuredBook.description || `By ${featuredBook.author} — ready to read with dyslexia-friendly fonts and AI Neurochat.`}
+                  </p>
+
+                  {/* Action Row */}
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2.5 rounded-xl bg-white/10 backdrop-blur-xs border border-white/15 px-3.5 py-2">
+                      <div className="w-8 h-8 rounded-lg bg-white text-[#24245C] flex items-center justify-center flex-shrink-0">
+                        <BookOpen className="w-4 h-4" />
+                      </div>
+                      <div className="leading-tight min-w-0">
+                        <span className="block text-[9.5px] font-bold uppercase tracking-[0.12em] text-white/70">
+                          {featuredBook.isFree || featuredBook.isPurchased ? 'Ready to read' : 'Library Edition'}
+                        </span>
+                        <span className="block text-xs sm:text-sm font-bold text-white truncate max-w-[180px]">
+                          {featuredBook.author}
+                          {!featuredBook.isFree && !featuredBook.isPurchased && featuredBook.priceLabel
+                            ? ` · ${featuredBook.priceLabel}`
+                            : ' · Free'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (featuredBook.isFree || featuredBook.isPurchased) {
+                          onOpenReader?.(featuredBook);
+                        } else if (onSelectBook) {
+                          onSelectBook(featuredBook);
+                        } else {
+                          handleBuyBook(e, featuredBook);
+                        }
+                      }}
+                      className="inline-flex items-center gap-2 bg-white hover:bg-[#F3EEFF] text-[#1A1233] font-bold text-xs sm:text-sm px-5 py-2.5 rounded-full shadow-md transition-all active:scale-95 cursor-pointer"
+                    >
+                      <span>
+                        {featuredBook.isFree || featuredBook.isPurchased
+                          ? 'Read book'
+                          : `Buy · ${featuredBook.priceLabel}`}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectBook?.(featuredBook);
+                      }}
+                      className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/25 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-full transition-colors cursor-pointer"
+                    >
+                      <span>View details</span>
+                    </button>
+                  </div>
+                </div>
               </div>
+
+              {/* Left / Right Arrows */}
+              {bannerBooks.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous featured book"
+                    onClick={goPrevSlide}
+                    className="absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next featured book"
+                    onClick={goNextSlide}
+                    className="absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </button>
+                </>
+              )}
+
+              {/* Bottom Pagination Dots */}
+              {bannerBooks.length > 1 && (
+                <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5">
+                  {bannerBooks.map((b, idx) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      aria-label={`Show slide ${idx + 1}: ${b.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveSlide(idx);
+                      }}
+                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                        idx === safeSlideIndex ? 'w-6 bg-white' : 'w-1.5 bg-white/45 hover:bg-white/75'
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </section>

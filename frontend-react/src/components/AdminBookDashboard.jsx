@@ -89,6 +89,7 @@ const SECTION_OPTIONS = [
   { value: 'trending', label: 'Trending' },
   { value: 'most_read', label: 'Most read this week' },
   { value: 'free_classics', label: 'New arrivals' },
+  { value: 'library_banner', label: 'Library Banner (max 5)' },
 ];
 
 export default function AdminBookDashboard({ onBack }) {
