@@ -47,8 +47,18 @@ class PlanListView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        ensure_default_subscription_plans()
-        plans = SubscriptionPlan.objects.filter(is_active=True).prefetch_related("features").order_by("sort_order", "price_paise")
+        plans = list(
+            SubscriptionPlan.objects.filter(is_active=True)
+            .prefetch_related("features")
+            .order_by("sort_order", "price_paise")
+        )
+        if not plans:
+            ensure_default_subscription_plans()
+            plans = list(
+                SubscriptionPlan.objects.filter(is_active=True)
+                .prefetch_related("features")
+                .order_by("sort_order", "price_paise")
+            )
         return Response(SubscriptionPlanSerializer(plans, many=True).data)
 
 

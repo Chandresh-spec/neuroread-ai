@@ -137,11 +137,24 @@ function mapStoreBookToLibrary(book) {
 
 export default function LibrarySection({ onOpenReader, onSelectBook }) {
   const queryClient = useQueryClient();
-  const { data: books = [], isLoading } = useQuery({
-    queryKey: ['library-books'],
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const { data: libraryPage, isLoading } = useQuery({
+    queryKey: ['library-books', currentPage],
     queryFn: async () => {
-      const data = await bookstoreApi.listPublicBooks();
-      return Array.isArray(data) ? data.map(mapStoreBookToLibrary) : [];
+      const data = await bookstoreApi.listPublicBooks({ page: currentPage, pageSize: ITEMS_PER_PAGE });
+      if (Array.isArray(data)) {
+        return {
+          items: data.map(mapStoreBookToLibrary),
+          count: data.length,
+          totalPages: 1,
+        };
+      }
+      return {
+        items: Array.isArray(data?.results) ? data.results.map(mapStoreBookToLibrary) : [],
+        count: Number(data?.count || 0),
+        totalPages: Number(data?.total_pages || 1),
+      };
     },
     staleTime: 15 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
@@ -149,13 +162,14 @@ export default function LibrarySection({ onOpenReader, onSelectBook }) {
     refetchOnMount: false,
   });
 
+  const books = libraryPage?.items || [];
+
   const [shelfTab, setShelfTab] = useState('all'); // all | owned
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('featured');
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [showAllGenres, setShowAllGenres] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
 
   // Filter state
   const [selectedGenres, setSelectedGenres] = useState([]);
@@ -297,12 +311,19 @@ export default function LibrarySection({ onOpenReader, onSelectBook }) {
     return sorted;
   }, [books, shelfTab, searchQuery, selectedGenres, selectedPrice, selectedTime, sortBy]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredBooks.length / ITEMS_PER_PAGE));
+  const hasClientFilters =
+    shelfTab === 'owned' ||
+    Boolean(searchQuery.trim()) ||
+    selectedGenres.length > 0 ||
+    selectedPrice !== 'all' ||
+    selectedTime !== 'all';
+  const totalPages = hasClientFilters
+    ? Math.max(1, Math.ceil(filteredBooks.length / ITEMS_PER_PAGE))
+    : Math.max(1, libraryPage?.totalPages || 1);
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedBooks = filteredBooks.slice(
-    (safePage - 1) * ITEMS_PER_PAGE,
-    safePage * ITEMS_PER_PAGE
-  );
+  const paginatedBooks = hasClientFilters
+    ? filteredBooks.slice(0, ITEMS_PER_PAGE)
+    : filteredBooks;
 
   const handleBuyBook = async (e, book) => {
     e.stopPropagation();

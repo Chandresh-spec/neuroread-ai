@@ -52,12 +52,14 @@ async function request(url, options = {}, isRetry = false) {
 
 export const bookstoreApi = {
   // Public Bookstore APIs
-  listPublicBooks: ({ search = '', category = 'all', pricing = 'all', sort = 'newest' } = {}) => {
+  listPublicBooks: ({ search = '', category = 'all', pricing = 'all', sort = 'newest', page, pageSize } = {}) => {
     const params = new URLSearchParams();
     if (search) params.set('search', search);
     if (category && category !== 'all') params.set('category', category);
     if (pricing && pricing !== 'all') params.set('pricing', pricing);
     if (sort) params.set('sort', sort);
+    if (page !== undefined && page !== null) params.set('page', String(page));
+    if (pageSize !== undefined && pageSize !== null) params.set('page_size', String(pageSize));
     return request(`/api/store/books/?${params.toString()}`);
   },
   getTrendingBooks: () => request('/api/store/books/trending/'),
@@ -77,12 +79,14 @@ export const bookstoreApi = {
 
   // Admin Book Management APIs
   getAdminStats: () => request('/api/admin/books/stats/'),
-  listAdminBooks: ({ search = '', status = 'ALL', category = 'all', sort = 'newest' } = {}) => {
+  listAdminBooks: ({ search = '', status = 'ALL', category = 'all', sort = 'newest', page, pageSize } = {}) => {
     const params = new URLSearchParams();
     if (search) params.set('search', search);
     if (status && status !== 'ALL') params.set('status', status);
     if (category && category !== 'all') params.set('category', category);
     if (sort) params.set('sort', sort);
+    if (page !== undefined && page !== null) params.set('page', String(page));
+    if (pageSize !== undefined && pageSize !== null) params.set('page_size', String(pageSize));
     return request(`/api/admin/books/?${params.toString()}`);
   },
   getAdminBook: (id) => request(`/api/admin/books/${id}/`),

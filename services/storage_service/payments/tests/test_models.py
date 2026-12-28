@@ -23,30 +23,37 @@ from django.utils import timezone
 
 
 @pytest.mark.django_db
-def test_seed_default_plans_sets_one_rupee_test_pricing():
+def test_seed_default_plans_profitable_pricing():
     free = ensure_default_subscription_plans()
     assert free.slug == "free"
     assert free.price_paise == 0
-    assert SubscriptionPlan.objects.count() == 5
+    assert free.ai_credits_per_cycle == 50000
+    assert SubscriptionPlan.objects.filter(is_active=True).count() == 7
 
-    # Every paid plan is priced at ₹1 (100 paise) for testing
-    paid = SubscriptionPlan.objects.exclude(slug="free")
-    assert paid.count() == 4
+    expected_prices = {
+        "starter-monthly": 4900,
+        "starter-yearly": 49000,
+        "gold-monthly": 24900,
+        "gold-yearly": 249000,
+        "diamond-monthly": 69900,
+        "diamond-yearly": 699000,
+    }
+    paid = SubscriptionPlan.objects.filter(is_active=True).exclude(slug="free")
+    assert paid.count() == 6
     for plan in paid:
-        assert plan.price_paise == 100
-        assert plan.price_rupees == 1.0
+        assert plan.price_paise == expected_prices[plan.slug]
         assert plan.currency == "INR"
-        assert plan.features.count() == 5
+        assert plan.features.count() == 6
 
     # Idempotent re-run
     ensure_default_subscription_plans()
-    assert SubscriptionPlan.objects.count() == 5
+    assert SubscriptionPlan.objects.filter(is_active=True).count() == 7
 
 
 @pytest.mark.django_db
 def test_unique_constraints_prevent_duplicates():
     ensure_default_subscription_plans()
-    pro = SubscriptionPlan.objects.get(slug="pro-monthly")
+    pro = SubscriptionPlan.objects.get(slug="gold-monthly")
     user_uuid = uuid.uuid4()
 
     order = Order.objects.create(

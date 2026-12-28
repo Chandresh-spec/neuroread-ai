@@ -2,7 +2,7 @@ import logging
 import re
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -62,8 +62,10 @@ DEFAULT_CATEGORIES = [
 
 
 def _ensure_default_categories():
-    for name in DEFAULT_CATEGORIES:
-        BookCategory.objects.get_or_create(name=name)
+    existing = set(BookCategory.objects.filter(name__in=DEFAULT_CATEGORIES).values_list("name", flat=True))
+    missing = [BookCategory(name=name) for name in DEFAULT_CATEGORIES if name not in existing]
+    if missing:
+        BookCategory.objects.bulk_create(missing, ignore_conflicts=True)
 
 
 def _get_initials(text: str) -> str:
@@ -543,7 +545,7 @@ class StoreBookAccessView(APIView):
                 book=book,
                 defaults={"access_type": access_type},
             )
-            Book.objects.filter(id=book.id).update(popularity_score=book.popularity_score + 1)
+            Book.objects.filter(id=book.id).update(popularity_score=F("popularity_score") + 1)
 
         url, provider = get_signed_pdf_url(
             object_key=book.pdf_object_key,
