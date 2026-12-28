@@ -292,16 +292,20 @@ export default function BookDetailPage({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={() => onStartReading?.(book)}
-            className="mt-4 w-full max-w-[240px] py-2.5 px-4 rounded-xl border border-[#D9D4E6] hover:border-[#4B3AE8] bg-white hover:bg-[#FAF8FF] text-sm font-bold text-[#4B3AE8] transition-all text-center shadow-2xs"
-          >
-            {isFree ? 'Read for free' : 'Read free sample'}
-          </button>
-          <p className="mt-1.5 text-[11.5px] text-[#7A7585] text-center max-w-[240px]">
-            {isFree ? 'Full book · No payment needed' : 'Chapter 1 · No payment needed'}
-          </p>
+          {isFree && (
+            <>
+              <button
+                type="button"
+                onClick={() => onStartReading?.(book)}
+                className="mt-4 w-full max-w-[240px] py-2.5 px-4 rounded-xl border border-[#D9D4E6] hover:border-[#4B3AE8] bg-white hover:bg-[#FAF8FF] text-sm font-bold text-[#4B3AE8] transition-all text-center shadow-2xs"
+              >
+                Read for free
+              </button>
+              <p className="mt-1.5 text-[11.5px] text-[#7A7585] text-center max-w-[240px]">
+                Full book · No payment needed
+              </p>
+            </>
+          )}
         </div>
 
         {/* Column 2: Book Title, Author, Rating, Synopsis */}
