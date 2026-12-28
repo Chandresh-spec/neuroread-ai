@@ -38,7 +38,7 @@ export default function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="flex md:hidden fixed bottom-0 left-0 right-0 z-50 h-16 bg-white/95 backdrop-blur-xl border-t border-[#E5DFD3] px-2 items-center justify-around shadow-[0_-8px_25px_rgba(20,20,22,0.06)] w-full"
+      className="flex md:hidden fixed bottom-0 left-0 right-0 z-[60] h-16 bg-white/95 backdrop-blur-xl border-t border-[#E5DFD3] px-2 items-center justify-around shadow-[0_-8px_25px_rgba(20,20,22,0.06)] w-full"
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;

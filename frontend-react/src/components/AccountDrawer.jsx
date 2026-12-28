@@ -128,6 +128,17 @@ function AccountDrawerPanel({
   }, [onClose, returnFocusRef]);
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+    };
+  }, []);
+
+  useEffect(() => {
     capturedTriggerRef.current = document.activeElement;
     requestAnimationFrame(() => {
       closeButtonRef.current?.focus();
@@ -254,19 +265,28 @@ function AccountDrawerPanel({
           type="button"
           onClick={() => onSelectItem(targetId)}
           aria-current={isActive ? 'page' : undefined}
-          className="w-full py-3 px-1 flex items-center gap-3.5 text-left bg-white hover:bg-[#FAFAFC] rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#4B35DB]"
+          className={`w-full py-2.5 px-3 flex items-center gap-3 text-left rounded-xl transition-colors cursor-pointer ${
+            isActive ? 'bg-[#EFEBFD] text-[#3A2AD9]' : 'hover:bg-[#F5F3FA] text-[#141416]'
+          }`}
         >
-          <span className="w-[20px] h-[20px] flex items-center justify-center flex-shrink-0">
+          <span
+            className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+              isActive ? 'bg-white text-[#4B35DB] shadow-xs' : 'bg-[#F4F2F8] text-[#4E485C]'
+            }`}
+          >
             {item.icon}
           </span>
 
-          <span className="flex-1 min-w-0 text-[15px] font-medium text-[#151515] leading-snug truncate">
-            {item.label}
+          <span className="flex-1 min-w-0">
+            <span className="block text-[13.5px] font-semibold leading-snug truncate">
+              {item.label}
+            </span>
+            {item.subtitle && (
+              <span className="block text-[11px] text-[#7A7487] truncate">{item.subtitle}</span>
+            )}
           </span>
 
-          <span className="text-[18px] leading-none text-[#999999] flex-shrink-0" aria-hidden="true">
-            ›
-          </span>
+          <ChevronRight className="w-4 h-4 text-[#9A94A8] flex-shrink-0" aria-hidden="true" />
         </button>
       </li>
     );
@@ -274,7 +294,7 @@ function AccountDrawerPanel({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-fade-in"
+      className="fixed inset-x-0 top-0 bottom-16 md:bottom-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px] backdrop-fade-in"
       onClick={closeAndRestoreFocus}
     >
       <aside
@@ -283,57 +303,66 @@ function AccountDrawerPanel({
         aria-modal="true"
         aria-labelledby="account-drawer-name"
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:w-[360px] h-full min-h-0 overflow-hidden bg-white border-l border-[#EAE6F0] flex flex-col drawer-slide-in shadow-2xl"
+        className="w-full sm:w-[380px] h-full min-h-0 overflow-hidden bg-[#F8F7FC] border-l border-[#E6E2F0] flex flex-col drawer-slide-in shadow-2xl"
       >
-        {/* Top Bar: Close */}
-        <div className="px-4 pt-3 pb-1 flex items-center justify-end flex-shrink-0">
+        {/* Profile Header Band */}
+        <div className="bg-white border-b border-[#ECE8F4] px-5 pt-4 pb-4 flex items-center gap-3.5 flex-shrink-0">
+          <UserAvatar
+            name={profile.displayName}
+            src={profile.avatarUrl}
+            sizeClass="w-13 h-13 flex-shrink-0"
+            textClass="text-lg font-extrabold"
+            ringClass="ring-2 ring-[#4B35DB]/20"
+          />
+
+          <div className="flex-1 min-w-0">
+            <p
+              id="account-drawer-name"
+              className="font-editorial text-[19px] font-bold text-[#141416] leading-tight truncate"
+            >
+              {profile.displayName}
+            </p>
+            <p className="text-[11.5px] text-[#6B7280] truncate mt-0.5">{profile.email}</p>
+            <span className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#EFEBFD] text-[#4B35DB] text-[10.5px] font-bold">
+              <Crown className="w-2.5 h-2.5" aria-hidden="true" />
+              <span>{planLabel}</span>
+            </span>
+          </div>
+
           <button
             ref={closeButtonRef}
             type="button"
             onClick={closeAndRestoreFocus}
             aria-label="Close account menu"
-            className="w-9 h-9 flex items-center justify-center text-[#5E5A68] hover:text-[#141416] hover:bg-[#F5F3F9] rounded-lg transition-colors"
+            className="w-8 h-8 flex items-center justify-center text-[#5E5A68] hover:text-[#141416] hover:bg-[#F5F3F9] rounded-full transition-colors cursor-pointer flex-shrink-0 self-start"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6 space-y-4">
-          {/* Centered Identity Header */}
-          <div className="flex flex-col items-center text-center pt-1">
-            <UserAvatar
-              name={profile.displayName}
-              src={profile.avatarUrl}
-              sizeClass="w-16 h-16 flex-shrink-0"
-              textClass="text-xl font-extrabold"
-              ringClass=""
-            />
-
-            <p
-              id="account-drawer-name"
-              className="font-editorial text-[22px] font-bold text-[#141416] leading-tight mt-3 truncate max-w-full"
-            >
-              {profile.displayName}
-            </p>
-            <p className="text-xs text-[#6B7280] truncate mt-0.5 max-w-full">
-              {profile.email} · {planLabel}
-            </p>
-          </div>
-
-          {/* Dark PDF Storage Card */}
-          <div className="rounded-2xl bg-[#161521] p-4 text-white">
-            <h3 className="text-sm font-bold leading-snug">PDF storage</h3>
+        {/* Scrollable Body (locked to drawer only) */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-4">
+          {/* Dark Gradient PDF Storage Card */}
+          <div className="rounded-2xl bg-gradient-to-br from-[#17132A] via-[#221A40] to-[#342370] p-4 text-white shadow-md">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold leading-snug">PDF storage</h3>
+              <span className="text-[10.5px] font-bold bg-white/15 px-2 py-0.5 rounded-full tabular-nums">
+                {storagePct}% used
+              </span>
+            </div>
             <p className="text-[11.5px] text-white/75 leading-relaxed mt-1">
-              Upload more PDFs and sync them on every device with Premium.
+              More space and cloud sync on every device with Premium.
             </p>
 
             {/* Progress Bar */}
-            <div className="mt-3.5 h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
-              <div className="h-full rounded-full bg-[#4B35DB]" style={{ width: `${storagePct}%` }} />
+            <div className="mt-3 h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#8B7BFF] to-[#C4B5FD]"
+                style={{ width: `${Math.max(storagePct, storageUsedBytes > 0 ? 3 : 0)}%` }}
+              />
             </div>
 
-            <div className="flex items-center justify-between text-[11px] font-semibold text-white/90 mt-1.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-white/90 mt-1.5 tabular-nums">
               <span>{storageUsedLabel}</span>
               <span>{storageQuotaMb} MB total</span>
             </div>
@@ -344,40 +373,49 @@ function AccountDrawerPanel({
                 onClose();
                 onUpgradePremium?.();
               }}
-              className="mt-3.5 w-full py-2.5 px-3 rounded-xl bg-white hover:bg-[#F5F3FF] text-[#4B35DB] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+              className="mt-3.5 w-full py-2.5 px-3 rounded-xl bg-white hover:bg-[#F5F3FF] text-[#4B35DB] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Crown className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Upgrade to Premium</span>
             </button>
           </div>
 
-          {/* 3-Column Reading Shortcuts */}
-          <div className="grid grid-cols-3 divide-x divide-[#EFECE6] py-2 border-b border-[#EFECE6]">
+          {/* 3-Card Quick Shortcuts */}
+          <div className="grid grid-cols-3 gap-2">
             {[
-              { id: 'highlights', label: 'Highlights', icon: readingMenuItems[0].icon },
-              { id: 'saved-books', label: 'Saved books', icon: readingMenuItems[1].icon },
-              { id: 'library', label: 'Purchases', icon: readingMenuItems[2].icon },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectItem(item.id)}
-                className="flex flex-col items-center justify-center py-2 px-1 text-center hover:bg-[#FAFAFC] transition-colors cursor-pointer"
-              >
-                <span className="w-[20px] h-[20px] flex items-center justify-center">
-                  {item.icon}
-                </span>
-                <span className="text-[12px] font-medium text-[#151515] mt-1.5 leading-tight">
-                  {item.label}
-                </span>
-              </button>
-            ))}
+              { id: 'highlights', label: 'Highlights', count: highlightsCount, icon: Pencil },
+              { id: 'saved-books', label: 'Saved', count: savedCount, icon: Bookmark },
+              { id: 'library', label: 'Purchases', count: booksReadCount, icon: Receipt },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectItem(item.id)}
+                  className="rounded-2xl bg-white border border-[#EAE6F2] hover:border-[#C5BAF7] p-3 flex flex-col items-center text-center transition-colors cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-[#F4F1FC] text-[#4B35DB] flex items-center justify-center">
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <span className="text-[11.5px] font-bold text-[#141416] mt-1.5 leading-tight">
+                    {item.label}
+                  </span>
+                  <span className="text-[10.5px] text-[#7A7487] tabular-nums mt-0.5">
+                    {item.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Reading Comfort Toggles */}
-          <div className="border-b border-[#EFECE6] pb-3 space-y-1">
-            <div className="w-full py-2.5 px-1 flex items-center justify-between gap-3">
-              <span className="text-[15px] font-medium text-[#151515] leading-snug">
+          {/* Reading Comfort Card */}
+          <div className="rounded-2xl bg-white border border-[#EAE6F2] px-3.5 py-2 space-y-1">
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A8499] px-1 pt-1.5 pb-0.5">
+              Reading comfort
+            </p>
+            <div className="w-full py-2 px-1 flex items-center justify-between gap-3">
+              <span className="text-[13.5px] font-semibold text-[#151515] leading-snug">
                 Dyslexia-friendly text
               </span>
               <ToggleSwitch
@@ -391,8 +429,8 @@ function AccountDrawerPanel({
               />
             </div>
 
-            <div className="w-full py-2.5 px-1 flex items-center justify-between gap-3">
-              <span className="text-[15px] font-medium text-[#151515] leading-snug">
+            <div className="w-full py-2 px-1 flex items-center justify-between gap-3 border-t border-[#F2EFF7]">
+              <span className="text-[13.5px] font-semibold text-[#151515] leading-snug">
                 Read aloud
               </span>
               <ToggleSwitch
@@ -403,53 +441,57 @@ function AccountDrawerPanel({
             </div>
           </div>
 
-          {/* Account Links */}
-          <div className="border-b border-[#EFECE6] pb-3">
-            <ul>{accountMenuItems.map(renderMenuRow)}</ul>
+          {/* Account & Support Card */}
+          <div className="rounded-2xl bg-white border border-[#EAE6F2] p-2">
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A8499] px-3 pt-1.5 pb-1">
+              Account &amp; support
+            </p>
+            <ul className="space-y-0.5">{accountMenuItems.map(renderMenuRow)}</ul>
           </div>
+        </div>
 
-          {/* Sign Out */}
-          <div className="pt-1">
-            {!confirmSignOut ? (
-              <button
-                type="button"
-                onClick={() => setConfirmSignOut(true)}
-                className="px-1 py-1.5 text-left text-[15px] font-medium text-[#D93829] hover:text-[#B91C1C] transition-colors cursor-pointer"
-              >
-                Sign out
-              </button>
-            ) : (
-              <div
-                role="alertdialog"
-                aria-labelledby="drawer-signout-label"
-                className="py-1.5 px-2 flex items-center justify-between gap-2 rounded-xl bg-[#FEF2F2]"
-              >
-                <span id="drawer-signout-label" className="text-xs font-semibold text-[#141416]">
-                  Sign out of session?
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmSignOut(false)}
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#5E5A68] hover:bg-white"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmSignOut(false);
-                      closeAndRestoreFocus();
-                      onSignOut?.();
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-[#D93829] text-white text-xs font-bold hover:bg-[#B91C1C]"
-                  >
-                    Sign out
-                  </button>
-                </div>
+        {/* Pinned Sign Out Footer */}
+        <div className="bg-white border-t border-[#ECE8F4] px-4 py-3 flex-shrink-0">
+          {!confirmSignOut ? (
+            <button
+              type="button"
+              onClick={() => setConfirmSignOut(true)}
+              className="w-full py-2.5 px-3 rounded-xl border border-[#F5D0CD] bg-[#FEF6F5] hover:bg-[#FEEBEA] text-[#D93829] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Sign out</span>
+            </button>
+          ) : (
+            <div
+              role="alertdialog"
+              aria-labelledby="drawer-signout-label"
+              className="py-1.5 px-3 flex items-center justify-between gap-2 rounded-xl bg-[#FEF2F2] border border-[#F5D0CD]"
+            >
+              <span id="drawer-signout-label" className="text-xs font-semibold text-[#141416]">
+                Sign out of session?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmSignOut(false)}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#5E5A68] hover:bg-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmSignOut(false);
+                    closeAndRestoreFocus();
+                    onSignOut?.();
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#D93829] text-white text-xs font-bold hover:bg-[#B91C1C] cursor-pointer"
+                >
+                  Sign out
+                </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </aside>
     </div>
