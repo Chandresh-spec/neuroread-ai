@@ -1725,8 +1725,12 @@ export default function ReaderView({
             <div className={`box-border min-w-0 px-5 pt-4 pb-3.5 border-b space-y-3 ${isDark ? 'border-[#262436]' : 'border-[#EAE8F2]'}`}>
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6D5CE7] to-[#4B3AE8] flex items-center justify-center text-white shadow-sm flex-shrink-0">
-                    <Sparkles className="w-4 h-4" />
+                  <div className="w-10 h-10 rounded-xl bg-white border border-[#E6E4EF] flex items-center justify-center overflow-hidden shadow-sm flex-shrink-0 p-0.5">
+                    <img
+                      src="/neuroai-mascot.png"
+                      alt="NeuroAI"
+                      className="w-full h-full object-contain"
+                    />
                   </div>
                   <div className="min-w-0">
                     <h2 className={`text-[15px] font-bold leading-tight truncate ${isDark ? 'text-white' : 'text-[#141416]'}`}>
@@ -1886,12 +1890,12 @@ export default function ReaderView({
                     return (
                       <div key={msg.id} className="space-y-2">
                         <div className="flex items-center gap-2">
-                          <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${
-                            isDark
-                              ? 'bg-[#6D5CE7]/20 border-[#6D5CE7]/40 text-[#B8AEFF]'
-                              : 'bg-[#EFEBFD] border-[#DCD4FB] text-[#4B3AE8]'
-                          }`}>
-                            <Sparkles className="w-3 h-3" />
+                          <span className="w-6 h-6 rounded-md bg-white border border-[#E6E4EF] flex items-center justify-center overflow-hidden p-0.5">
+                            <img
+                              src="/neuroai-mascot.png"
+                              alt="NeuroAI"
+                              className="w-full h-full object-contain"
+                            />
                           </span>
                           <span className={`text-xs font-bold ${isDark ? 'text-white' : 'text-[#141416]'}`}>NeuroAI</span>
                         </div>
