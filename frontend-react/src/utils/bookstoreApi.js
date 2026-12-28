@@ -66,6 +66,14 @@ export const bookstoreApi = {
   getPublicBook: (slug) => request(`/api/store/books/${slug}/`),
   accessBook: (slug) => request(`/api/store/books/${slug}/access/`, { method: 'POST' }),
   getReadUrl: (slug) => request(`/api/store/books/${slug}/read/`),
+  getComments: (slug) => request(`/api/store/books/${slug}/comments/`),
+  postComment: (slug, payload) =>
+    request(`/api/store/books/${slug}/comments/`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteComment: (slug, commentId) =>
+    request(`/api/store/books/${slug}/comments/${commentId}/`, { method: 'DELETE' }),
 
   // Admin Book Management APIs
   getAdminStats: () => request('/api/admin/books/stats/'),

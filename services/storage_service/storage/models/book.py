@@ -148,3 +148,30 @@ class BookAccess(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user_uuid", "book"], name="unique_book_access_per_user"),
         ]
+
+
+class BookComment(models.Model):
+    """Reader comments/reviews on published bookstore books.
+
+    - Free books: any authenticated user can post.
+    - Paid books: only users with a BookAccess record (verified purchase) can post.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="comments")
+    user_uuid = models.UUIDField(db_index=True)
+    author_name = models.CharField(max_length=120)
+    rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    body = models.TextField(max_length=2000)
+    is_verified_purchase = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = "bookstore_book_comments"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["book", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"Comment by {self.author_name} on {self.book_id}"

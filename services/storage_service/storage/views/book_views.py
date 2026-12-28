@@ -11,12 +11,14 @@ from rest_framework.views import APIView
 
 from storage.auth.permissions import IsAdminRole
 from storage.exceptions import InvalidStateError, StorageError
-from storage.models import Book, BookAccess, BookActivityLog, BookCategory, OutboxEvent
+from storage.models import Book, BookAccess, BookActivityLog, BookCategory, BookComment, OutboxEvent
 from storage.serializers.book import (
     AdminBookSerializer,
     AdminBookWriteSerializer,
     BookActivityLogSerializer,
     BookCategorySerializer,
+    BookCommentCreateSerializer,
+    BookCommentSerializer,
     BookConfirmUploadSerializer,
     BookUploadUrlSerializer,
     PublicBookSerializer,
@@ -550,3 +552,102 @@ class StoreBookReadRefreshView(APIView):
         )
         ttl = settings.CLOUDFRONT_SIGNED_URL_TTL if provider == "cloudfront" else settings.S3_PRESIGNED_DOWNLOAD_TTL
         return Response({"url": url, "expires_in": ttl, "provider": provider})
+
+
+class StoreBookCommentsView(APIView):
+    """List and create comments on published books.
+
+    - GET (AllowAny): Returns comments + whether the current caller can comment.
+    - POST (IsAuthenticated):
+      * Free books: any authenticated user may comment.
+      * Paid books: ONLY users with a BookAccess record (purchased) may comment.
+    """
+
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated()]
+
+    def _can_user_comment(self, request, book: Book):
+        user = getattr(request, "user", None)
+        if not user or not getattr(user, "is_authenticated", False):
+            return False, "AUTH_REQUIRED"
+        if book.is_free:
+            return True, None
+        has_access = BookAccess.objects.filter(user_uuid=user.user_uuid, book=book).exists()
+        if has_access:
+            return True, None
+        return False, "PURCHASE_REQUIRED"
+
+    def get(self, request, slug):
+        book = Book.objects.filter(slug=slug, status=Book.Status.PUBLISHED).first()
+        if not book:
+            raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+        comments = BookComment.objects.filter(book=book).order_by("-created_at")[:100]
+        can_comment, reason = self._can_user_comment(request, book)
+        serializer = BookCommentSerializer(comments, many=True, context={"request": request})
+        return Response(
+            {
+                "comments": serializer.data,
+                "total_count": BookComment.objects.filter(book=book).count(),
+                "is_free": book.is_free,
+                "can_comment": can_comment,
+                "reason": reason,
+            }
+        )
+
+    def post(self, request, slug):
+        book = Book.objects.filter(slug=slug, status=Book.Status.PUBLISHED).first()
+        if not book:
+            raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
+
+        has_access = book.is_free or BookAccess.objects.filter(
+            user_uuid=request.user.user_uuid, book=book
+        ).exists()
+        if not has_access:
+            raise StorageError(
+                "Only readers who have purchased this book can post a comment.",
+                code="PURCHASE_REQUIRED",
+                status_code=403,
+            )
+
+        serializer = BookCommentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        raw_name = (serializer.validated_data.get("author_name") or "").strip()
+        if not raw_name:
+            email = getattr(request.user, "email", "") or ""
+            raw_name = email.split("@")[0].replace(".", " ").title() if email else "Reader"
+
+        comment = BookComment.objects.create(
+            book=book,
+            user_uuid=request.user.user_uuid,
+            author_name=raw_name[:120],
+            rating=serializer.validated_data.get("rating"),
+            body=serializer.validated_data["body"],
+            is_verified_purchase=not book.is_free,
+        )
+        return Response(
+            BookCommentSerializer(comment, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class StoreBookCommentDeleteView(APIView):
+    """Allow comment author (or admin) to delete a comment."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, slug, comment_id):
+        comment = BookComment.objects.filter(
+            id=comment_id,
+            book__slug=slug,
+            book__status=Book.Status.PUBLISHED,
+        ).first()
+        if not comment:
+            raise StorageError("Comment not found.", code="NOT_FOUND", status_code=404)
+        user_role = str(getattr(request.user, "role", "")).lower()
+        is_owner = str(comment.user_uuid) == str(request.user.user_uuid)
+        if not is_owner and user_role != "admin":
+            raise StorageError("You can only delete your own comments.", code="FORBIDDEN", status_code=403)
+        comment.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

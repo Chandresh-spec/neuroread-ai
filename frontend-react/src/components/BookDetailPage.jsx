@@ -23,7 +23,7 @@ import { trendingBooks, freeClassicBooks } from '../data/homeBooksData';
 import { paymentsApi, loadRazorpayScript } from '../utils/paymentsApi';
 
 const DEFAULT_CHAPTERS = [
-  { num: '01', title: 'Starting where you are', access: 'Free sample', isFree: true },
+  { num: '01', title: 'Starting where you are', access: 'Full book', isFree: false },
   { num: '02', title: 'The first breath', access: 'After purchase', isFree: false },
   { num: '03', title: 'Noticing without fixing', access: 'After purchase', isFree: false },
 ];
@@ -74,12 +74,41 @@ export default function BookDetailPage({
   const [showAllComments, setShowAllComments] = useState(false);
   const [helpfulVoted, setHelpfulVoted] = useState({});
   const [commentText, setCommentText] = useState('');
+  const [commentRating, setCommentRating] = useState(5);
+  const [commentError, setCommentError] = useState('');
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [apiComments, setApiComments] = useState([]);
+  const [canComment, setCanComment] = useState(null);
+  const [commentReason, setCommentReason] = useState(null);
+  const [commentTotal, setCommentTotal] = useState(0);
+  const [commentsLoading, setCommentsLoading] = useState(false);
   const [actionToast, setActionToast] = useState('');
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [unlockedAfterPay, setUnlockedAfterPay] = useState(false);
   const commentBoxRef = useRef(null);
   const nextChapterRef = useRef(null);
+
+  const loadBookComments = async () => {
+    if (!book?.slug) return;
+    setCommentsLoading(true);
+    try {
+      const res = await bookstoreApi.getComments(book.slug);
+      setApiComments(Array.isArray(res?.comments) ? res.comments : []);
+      setCommentTotal(Number(res?.total_count ?? res?.comments?.length ?? 0));
+      setCanComment(Boolean(res?.can_comment));
+      setCommentReason(res?.reason || null);
+    } catch {
+      setApiComments([]);
+      setCommentTotal(0);
+    } finally {
+      setCommentsLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    loadBookComments();
+  }, [book?.slug, unlockedAfterPay]);
 
   const scrollNextChapter = (direction) => {
     if (!nextChapterRef.current) return;
@@ -115,24 +144,48 @@ export default function BookDetailPage({
     });
   };
 
-  const handlePostComment = (e) => {
+  const handlePostComment = async (e) => {
     e.preventDefault();
+    setCommentError('');
     const trimmed = commentText.trim();
     if (!trimmed) return;
-    const newRev = {
-      id: `rev-${Date.now()}`,
-      name: 'You',
-      verified: true,
-      date: 'Just now',
-      rating: 5,
-      title: 'Reader note',
-      body: trimmed,
-      helpful: 0,
-    };
-    setReviews((prev) => [newRev, ...prev]);
-    setCommentText('');
-    setActionToast('Your comment was posted to the community.');
-    setTimeout(() => setActionToast(''), 3500);
+    if (!book?.slug) {
+      setCommentError('Comments are unavailable for this book.');
+      return;
+    }
+    setCommentBusy(true);
+    try {
+      const created = await bookstoreApi.postComment(book.slug, {
+        body: trimmed,
+        rating: commentRating,
+      });
+      setApiComments((prev) => [created, ...prev]);
+      setCommentTotal((prev) => prev + 1);
+      setCommentText('');
+      setActionToast('Your comment was posted.');
+      setTimeout(() => setActionToast(''), 3500);
+    } catch (err) {
+      setCommentError(
+        err?.code === 'PURCHASE_REQUIRED'
+          ? 'Only readers who have purchased this book can post a comment.'
+          : err?.status === 401
+            ? 'Please sign in to post a comment.'
+            : err?.message || 'Could not post comment.'
+      );
+    } finally {
+      setCommentBusy(false);
+    }
+  };
+
+  const handleDeleteComment = async (commentId) => {
+    if (!book?.slug || !commentId) return;
+    try {
+      await bookstoreApi.deleteComment(book.slug, commentId);
+      setApiComments((prev) => prev.filter((c) => c.id !== commentId));
+      setCommentTotal((prev) => Math.max(0, prev - 1));
+    } catch (err) {
+      setCommentError(err?.message || 'Could not delete comment.');
+    }
   };
 
   const startBookRazorpayCheckout = async (mode) => {
@@ -549,19 +602,9 @@ export default function BookDetailPage({
                   </span>
                 </div>
 
-                {ch.isFree ? (
-                  <button
-                    type="button"
-                    onClick={() => onStartReading?.(book)}
-                    className="text-xs font-bold text-[#4B3AE8] hover:text-[#3929D1] whitespace-nowrap"
-                  >
-                    Free sample
-                  </button>
-                ) : (
-                  <span className="text-xs text-[#8B8598] whitespace-nowrap">
-                    {isFree ? 'Included' : ch.access}
-                  </span>
-                )}
+                <span className="text-xs text-[#8B8598] whitespace-nowrap">
+                  {isFree ? 'Included' : ch.access}
+                </span>
               </div>
             ))}
           </div>
@@ -636,93 +679,153 @@ export default function BookDetailPage({
             </div>
           </div>
 
-          {/* Right Reviews List + Comment Form */}
+          {/* Right Comments List + Real Backend Comment Form */}
           <div className="lg:col-span-8 space-y-4">
-            {reviews.map((rev) => (
-              <article
-                key={rev.id}
-                className="rounded-2xl border border-[#EAE6F0] bg-white p-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-[#141416]">{rev.name}</span>
-                    {rev.verified && (
-                      <span className="text-[11px] font-semibold text-[#1D7A4C] bg-[#E8F5ED] px-2 py-0.5 rounded-full">
-                        Verified reader
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-xs text-[#8B8598]">{rev.date}</span>
-                </div>
-
-                <div className="flex items-center gap-0.5 text-[#F59E0B] mb-2">
-                  {[...Array(rev.rating)].map((_, idx) => (
-                    <Star key={idx} className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-                  ))}
-                </div>
-
-                <h3 className="text-sm font-bold text-[#141416] mb-1">{rev.title}</h3>
-                <p className="text-sm text-[#585462] leading-relaxed mb-3">{rev.body}</p>
-
-                <button
-                  type="button"
-                  onClick={() => handleToggleHelpful(rev.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold transition-colors ${
-                    helpfulVoted[rev.id]
-                      ? 'bg-[#EFEBFD] border-[#4B3AE8] text-[#4B3AE8]'
-                      : 'bg-white border-[#E6E2EE] text-[#585462] hover:border-[#CFC7DF]'
-                  }`}
-                >
-                  <ThumbsUp className="w-3 h-3" />
-                  <span>Helpful ({rev.helpful})</span>
-                </button>
-              </article>
-            ))}
-
-            {/* Read All Comments Button */}
-            <div className="flex items-center justify-between pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAllComments(true);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#DFDBE8] hover:border-[#4B3AE8] bg-white hover:bg-[#FAF8FF] text-xs font-bold text-[#4B3AE8] transition-all"
-              >
-                <span>Read all comments (128)</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#141416]">
+                Reader comments ({commentTotal})
+              </h3>
+              <span className="text-[11.5px] font-medium text-[#686472]">
+                {isFree ? 'Open to everyone' : 'Verified buyers only'}
+              </span>
             </div>
 
-            {/* Join the Conversation */}
-            <form
-              onSubmit={handlePostComment}
-              className="rounded-2xl border border-[#EAE6F0] bg-[#FAF9FC] p-5"
-            >
-              <label
-                htmlFor="book-comment-input"
-                className="block text-sm font-bold text-[#141416] mb-2"
-              >
-                Join the conversation
-              </label>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <input
-                  ref={commentBoxRef}
-                  id="book-comment-input"
-                  type="text"
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="Share a thought or ask about this book…"
-                  className="flex-1 rounded-xl border border-[#DFDBE8] bg-white px-3.5 py-2.5 text-sm text-[#141416] placeholder-[#8B8598] focus:outline-none focus:border-[#4B3AE8]"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-[#4B3AE8] hover:bg-[#3C2CD6] text-white text-sm font-bold transition-colors whitespace-nowrap"
+            {commentsLoading ? (
+              <div className="rounded-2xl border border-[#EAE6F0] bg-white p-5 text-xs text-[#686472]">
+                Loading comments…
+              </div>
+            ) : apiComments.length === 0 ? (
+              <div className="rounded-2xl border border-[#EAE6F0] bg-white p-5 text-sm text-[#686472]">
+                No comments yet. {isFree ? 'Be the first to share your thoughts!' : 'Buy this book to post the first review.'}
+              </div>
+            ) : (
+              apiComments.map((c) => (
+                <article
+                  key={c.id}
+                  className="rounded-2xl border border-[#EAE6F0] bg-white p-5"
                 >
-                  Post comment
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className="w-7 h-7 rounded-full bg-[#EFEBFD] text-[#4B3AE8] text-xs font-bold flex items-center justify-center">
+                        {(c.author_name || 'R')[0].toUpperCase()}
+                      </span>
+                      <span className="text-sm font-bold text-[#141416]">{c.author_name}</span>
+                      {c.is_verified_purchase && (
+                        <span className="text-[11px] font-semibold text-[#1D7A4C] bg-[#E8F5ED] px-2 py-0.5 rounded-full">
+                          Verified purchase
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-[#8B8598]">
+                        {c.created_at ? new Date(c.created_at).toLocaleDateString() : ''}
+                      </span>
+                      {c.is_owner && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComment(c.id)}
+                          className="text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {c.rating ? (
+                    <div className="flex items-center gap-0.5 text-[#F59E0B] mb-2">
+                      {[...Array(c.rating)].map((_, idx) => (
+                        <Star key={idx} className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+                      ))}
+                    </div>
+                  ) : null}
+
+                  <p className="text-sm text-[#585462] leading-relaxed whitespace-pre-wrap">{c.body}</p>
+                </article>
+              ))
+            )}
+
+            {/* Join the Conversation (enforces free = anyone signed in; paid = buyers only) */}
+            {canComment === false && commentReason === 'PURCHASE_REQUIRED' ? (
+              <div className="rounded-2xl border border-[#E6DFFC] bg-[#F7F4FF] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-[#141416]">Verified buyers only</p>
+                  <p className="text-xs text-[#686472] mt-0.5">
+                    Buy this book to post a comment and share your review with other readers.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handlePrimaryPurchase}
+                  className="px-4 py-2 rounded-xl bg-[#4B3AE8] hover:bg-[#3C2CD6] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                >
+                  Buy · ₹{buyPrice}
                 </button>
               </div>
-            </form>
+            ) : canComment === false && commentReason === 'AUTH_REQUIRED' ? (
+              <div className="rounded-2xl border border-[#EAE6F0] bg-[#FAF9FC] p-5">
+                <p className="text-sm font-bold text-[#141416]">Sign in to join the conversation</p>
+                <p className="text-xs text-[#686472] mt-0.5">
+                  {isFree
+                    ? 'Anyone signed in can post a comment on free books.'
+                    : 'Sign in and buy this book to post a comment.'}
+                </p>
+              </div>
+            ) : (
+              <form
+                onSubmit={handlePostComment}
+                className="rounded-2xl border border-[#EAE6F0] bg-[#FAF9FC] p-5 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="book-comment-input"
+                    className="block text-sm font-bold text-[#141416]"
+                  >
+                    Join the conversation
+                  </label>
+                  <div className="inline-flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setCommentRating(star)}
+                        aria-label={`Rate ${star} stars`}
+                        className="cursor-pointer p-0.5"
+                      >
+                        <Star
+                          className={`w-4 h-4 ${
+                            star <= commentRating
+                              ? 'fill-[#F59E0B] text-[#F59E0B]'
+                              : 'text-[#CFC7DF]'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {commentError && (
+                  <p className="text-xs font-medium text-rose-600">{commentError}</p>
+                )}
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    ref={commentBoxRef}
+                    id="book-comment-input"
+                    type="text"
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    placeholder="Share a thought about this book…"
+                    className="flex-1 rounded-xl border border-[#DFDBE8] bg-white px-3.5 py-2.5 text-sm text-[#141416] placeholder-[#8B8598] focus:outline-none focus:border-[#4B3AE8]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={commentBusy || !commentText.trim()}
+                    className="px-5 py-2.5 rounded-xl bg-[#4B3AE8] hover:bg-[#3C2CD6] disabled:opacity-50 text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {commentBusy ? 'Posting…' : 'Post comment'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </section>

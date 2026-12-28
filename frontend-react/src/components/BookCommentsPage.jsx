@@ -257,13 +257,15 @@ export default function BookCommentsPage({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onStartReading?.(book)}
-          className="self-start sm:self-auto px-4 py-2 rounded-xl bg-white border border-[#DFDBE8] hover:border-[#4B3AE8] text-xs font-bold text-[#4B3AE8] transition-colors whitespace-nowrap"
-        >
-          {book.isFree ? 'Read for free' : 'Read free sample'}
-        </button>
+        {book.isFree && (
+          <button
+            type="button"
+            onClick={() => onStartReading?.(book)}
+            className="self-start sm:self-auto px-4 py-2 rounded-xl bg-white border border-[#DFDBE8] hover:border-[#4B3AE8] text-xs font-bold text-[#4B3AE8] transition-colors whitespace-nowrap"
+          >
+            Read for free
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

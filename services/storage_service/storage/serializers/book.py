@@ -208,3 +208,27 @@ class BookConfirmUploadSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=["cover", "pdf"])
     object_key = serializers.CharField(max_length=512)
     filename = serializers.CharField(max_length=255, required=False, default="")
+
+
+class BookCommentSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    user_uuid = serializers.UUIDField(read_only=True)
+    author_name = serializers.CharField(read_only=True)
+    rating = serializers.IntegerField(read_only=True, allow_null=True)
+    body = serializers.CharField(read_only=True)
+    is_verified_purchase = serializers.BooleanField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    is_owner = serializers.SerializerMethodField()
+
+    def get_is_owner(self, obj) -> bool:
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not getattr(user, "is_authenticated", False):
+            return False
+        return str(getattr(user, "user_uuid", "")) == str(obj.user_uuid)
+
+
+class BookCommentCreateSerializer(serializers.Serializer):
+    body = serializers.CharField(min_length=2, max_length=2000, trim_whitespace=True)
+    rating = serializers.IntegerField(min_value=1, max_value=5, required=False, allow_null=True)
+    author_name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")

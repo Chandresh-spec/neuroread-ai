@@ -206,18 +206,6 @@ export default function BookActionModal({
                     : `Buy now for ₹${buyPrice}`}
                 </span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onStartReading?.(book);
-                }}
-                className="inline-flex items-center justify-center gap-1.5 bg-[#F5F3F9] hover:bg-[#EAE6F4] text-[#141416] font-semibold text-sm px-5 py-3 rounded-full transition-colors cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>Free sample</span>
-              </button>
             </div>
           </>
         )}
