@@ -12,6 +12,7 @@ import {
   FileText,
   Highlighter,
   History,
+  Home,
   List,
   Loader2,
   Maximize2,
@@ -1037,66 +1038,94 @@ export default function ReaderView({
       className={`h-dvh overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible lg:overflow-x-clip w-full flex flex-col transition-colors ${isDark ? 'bg-[#0F0E16] text-[#ECEAF5]' : 'bg-[#F4F3F8] text-[#141416]'
         }`}
     >
-      {/* ── A. TOP NAVIGATION HEADER ─────────────────────────────────────── */}
+      {/* ── A. TOP NAVIGATION HEADER (Figma Layout) ──────────────────────── */}
       <header
-        className={`sticky top-0 z-40 h-14 sm:h-[64px] backdrop-blur-sm border-b px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 transition-colors ${isDark ? 'bg-[#14131D]/95 border-[#262436]' : 'bg-white border-[#E6E4EF]'
+        className={`sticky top-0 z-40 h-14 sm:h-[64px] border-b px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 transition-colors ${isDark ? 'bg-[#14131D] border-[#262436]' : 'bg-white border-[#E6E4EF]'
           }`}
       >
-        {/* Left: Back button + Book Title & Author */}
-        <div className="flex items-center gap-3 min-w-0">
+        {/* Left: NeuroReader Logo + Segmented Nav Pills */}
+        <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            title="Return to Library"
+            aria-label="Return to NeuroReader"
+            className="flex items-center gap-2 shrink-0 cursor-pointer group"
+          >
+            <img src="/logo.png" alt="NeuroReader" className="h-8 w-auto object-contain" />
+          </button>
+
+          <nav
+            aria-label="Reader navigation"
+            className={`hidden md:inline-flex items-center gap-0.5 p-1 rounded-full border ${isDark
+              ? 'bg-[#1B1A29] border-[#2B293E]'
+              : 'bg-[#F5F4F9] border-[#E6E4EF]'
+              }`}
+          >
+            {[
+              { id: 'discover', label: 'Discover', icon: Home, active: false },
+              { id: 'library', label: 'My Library', icon: BookOpen, active: false },
+              { id: 'pdfs', label: 'My PDFs', icon: FileText, active: true },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={onBack}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${item.active
+                    ? isDark
+                      ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
+                      : 'bg-white text-[#4B3AE8] border border-[#E6E4EF] shadow-xs font-semibold'
+                    : isDark
+                      ? 'text-[#9E9AB8] hover:text-white'
+                      : 'text-[#6E687A] hover:text-[#141416]'
+                    }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Compact mobile back button */}
           <button
             type="button"
             onClick={onBack}
             title="Return to Library"
             aria-label="Return to Library"
-            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${isDark
-              ? 'bg-[#23242E] text-[#D4D4DC] hover:bg-[#2E303D] hover:text-white'
-              : 'bg-[#F1F2F6] text-[#3F3F46] hover:bg-[#E4E4EA] hover:text-[#141416]'
+            className={`md:hidden w-8 h-8 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${isDark
+              ? 'bg-[#1B1A29] border-[#2B293E] text-[#D4D4DC]'
+              : 'bg-white border-[#E6E4EF] text-[#3F3F46]'
               }`}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-
-          <div className="flex flex-col min-w-0">
-            <span
-              className={`text-sm sm:text-[15px] font-bold leading-tight truncate ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
-                }`}
-              style={{ fontFamily: FONT_FAMILIES.serif }}
-            >
-              {bookTitle}
-            </span>
-            <span className={`text-[11px] leading-tight truncate ${isDark ? 'text-[#8C8C9A]' : 'text-[#6E687A]'}`}>
-              {bookAuthor}
-            </span>
-          </div>
         </div>
 
-        {/* Right: Progress + Grouped Action Bar */}
-        <div className="flex items-center gap-3 shrink-0">
-          <span className={`hidden sm:inline text-xs font-medium tabular-nums ${isDark ? 'text-[#9A9AA6]' : 'text-[#6E687A]'}`}>
-            {progressPct}% read
-          </span>
-
+        {/* Right: Quick Tool Icons + Dark Mode Pill */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <div
-            className={`flex items-center gap-0.5 p-1 rounded-xl border ${isDark
-              ? 'bg-[#23242E] border-[#2E303D]'
-              : 'bg-[#F4F4F7] border-[#E4E4EA]'
+            className={`hidden sm:flex items-center gap-0.5 p-1 rounded-full border ${isDark
+              ? 'bg-[#1B1A29] border-[#2B293E]'
+              : 'bg-[#F5F4F9] border-[#E6E4EF]'
               }`}
           >
             <button
               type="button"
               onClick={handleToggleBookmark}
               title={isBookmarked ? 'Remove bookmark' : 'Bookmark this spread'}
-              className={`w-8 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${isBookmarked
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isBookmarked
                 ? isDark
-                  ? 'bg-[#27224E] text-[#A594FF]'
+                  ? 'bg-[#2C2559] text-[#B8AEFF]'
                   : 'bg-[#EFEBFD] text-[#4B3AE8]'
                 : isDark
-                  ? 'text-[#B4B4C0] hover:bg-[#2E303D] hover:text-white'
-                  : 'text-[#64606E] hover:bg-white hover:text-[#141416]'
+                  ? 'text-[#9E9AB8] hover:text-white'
+                  : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
                 }`}
             >
-              <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-current' : ''}`} />
+              <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
             </button>
 
             <button
@@ -1104,14 +1133,14 @@ export default function ReaderView({
               onClick={toggleReadAloud}
               title={isReadingAloud ? 'Stop reading aloud' : 'Read this page aloud'}
               aria-label={isReadingAloud ? 'Stop reading aloud' : 'Read this page aloud'}
-              className={`w-8 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${isReadingAloud
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isReadingAloud
                 ? 'bg-[#4B3AE8] text-white'
                 : isDark
-                  ? 'text-[#B4B4C0] hover:bg-[#2E303D] hover:text-white'
-                  : 'text-[#64606E] hover:bg-white hover:text-[#141416]'
+                  ? 'text-[#9E9AB8] hover:text-white'
+                  : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
                 }`}
             >
-              {isReadingAloud ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              {isReadingAloud ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
 
             <button
@@ -1119,55 +1148,57 @@ export default function ReaderView({
               onClick={toggleFocusLine}
               title={isFocusOn ? 'Turn off focus line' : 'Turn on focus line'}
               aria-label={isFocusOn ? 'Turn off focus line' : 'Turn on focus line'}
-              className={`w-8 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${isFocusOn
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isFocusOn
                 ? isDark
-                  ? 'bg-[#27224E] text-[#A594FF]'
+                  ? 'bg-[#2C2559] text-[#B8AEFF]'
                   : 'bg-[#EFEBFD] text-[#4B3AE8]'
                 : isDark
-                  ? 'text-[#B4B4C0] hover:bg-[#2E303D] hover:text-white'
-                  : 'text-[#64606E] hover:bg-white hover:text-[#141416]'
+                  ? 'text-[#9E9AB8] hover:text-white'
+                  : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
                 }`}
             >
-              <ScanLine className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleDarkMode}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className={`w-8 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${isDark
-                ? 'text-[#B4B4C0] hover:bg-[#2E303D] hover:text-white'
-                : 'text-[#64606E] hover:bg-white hover:text-[#141416]'
-                }`}
-            >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              <ScanLine className="w-3.5 h-3.5" />
             </button>
 
             <button
               type="button"
               onClick={toggleFullscreen}
               title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              className={`hidden sm:flex w-8 h-7 rounded-lg items-center justify-center transition-colors cursor-pointer ${isDark
-                ? 'text-[#B4B4C0] hover:bg-[#2E303D] hover:text-white'
-                : 'text-[#64606E] hover:bg-white hover:text-[#141416]'
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isDark
+                ? 'text-[#9E9AB8] hover:text-white'
+                : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
                 }`}
             >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
 
             <button
               type="button"
               onClick={onOpenProfile}
               title="Account"
-              className={`w-8 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${isDark
-                ? 'text-[#B4B4C0] hover:bg-[#2E303D] hover:text-white'
-                : 'text-[#64606E] hover:bg-white hover:text-[#141416]'
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isDark
+                ? 'text-[#9E9AB8] hover:text-white'
+                : 'text-[#6E687A] hover:bg-white hover:text-[#141416]'
                 }`}
             >
-              <User className="w-4 h-4" />
+              <User className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {/* Primary Dark / Light mode pill (matches Figma top-right) */}
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer ${isDark
+              ? 'bg-[#1B1A29] border-[#2B293E] text-[#ECEAF5] hover:bg-[#252339]'
+              : 'bg-white border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F7F6FA]'
+              }`}
+          >
+            {isDark ? <Sun className="w-3.5 h-3.5 text-[#FFD166]" /> : <Moon className="w-3.5 h-3.5 text-[#6E687A]" />}
+            <span className="hidden sm:inline">{isDark ? 'Light mode' : 'Dark mode'}</span>
+          </button>
         </div>
       </header>
 
@@ -1220,6 +1251,66 @@ export default function ReaderView({
             panelPosition === 'left' ? 'lg:order-2' : 'lg:order-1'
           } flex-1 min-h-0 flex-col overflow-hidden min-w-0 relative lg:h-[calc(100vh-68px)]`}
         >
+          {/* Document & Layout Sub-header (Figma Design) */}
+          <div className="flex-shrink-0 px-4 sm:px-6 lg:px-8 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1
+                className={`text-lg sm:text-[22px] font-bold leading-tight tracking-tight truncate ${isDark ? 'text-white' : 'text-[#141416]'
+                  }`}
+              >
+                {bookTitle}
+              </h1>
+              <p className={`text-xs mt-0.5 truncate ${isDark ? 'text-[#9E9AB8]' : 'text-[#6E687A]'}`}>
+                {bookAuthor}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className={`hidden sm:inline text-xs font-medium ${isDark ? 'text-[#9E9AB8]' : 'text-[#6E687A]'}`}>
+                Layout
+              </span>
+              <div
+                className={`inline-flex items-center gap-0.5 p-1 rounded-full border ${isDark
+                  ? 'bg-[#1B1A29] border-[#2B293E]'
+                  : 'bg-[#ECEAF3] border-[#E0DCEB]'
+                  }`}
+              >
+                {!isSimulatedMobile && (
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('spread')}
+                    className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${viewMode === 'spread'
+                      ? isDark
+                        ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
+                        : 'bg-white text-[#4B3AE8] shadow-xs font-semibold'
+                      : isDark
+                        ? 'text-[#9E9AB8] hover:text-white'
+                        : 'text-[#6E687A] hover:text-[#141416]'
+                      }`}
+                  >
+                    <Columns2 className="w-3.5 h-3.5" />
+                    <span>Book view</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViewMode('single')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${viewMode === 'single'
+                    ? isDark
+                      ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
+                      : 'bg-white text-[#4B3AE8] shadow-xs font-semibold'
+                    : isDark
+                      ? 'text-[#9E9AB8] hover:text-white'
+                      : 'text-[#6E687A] hover:text-[#141416]'
+                    }`}
+                >
+                  <File className="w-3.5 h-3.5" />
+                  <span>Single page</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
           {/* Scrollable Book Content Area */}
           <div
             onMouseMove={(e) => {
@@ -1227,7 +1318,7 @@ export default function ReaderView({
               const rect = e.currentTarget.getBoundingClientRect();
               setFocusRulerY(e.clientY - rect.top + e.currentTarget.scrollTop);
             }}
-            className="flex-1 min-h-0 overflow-y-auto book-viewer-scroll px-2 sm:px-3 lg:px-5 pt-2 sm:pt-3 pb-3 relative flex flex-col"
+            className="flex-1 min-h-0 overflow-y-auto book-viewer-scroll px-2 sm:px-3 lg:px-5 pt-1 sm:pt-2 pb-3 relative flex flex-col"
           >
             {isFocusOn && (
               <div
@@ -1400,31 +1491,22 @@ export default function ReaderView({
                     )}
                   </div>
                 ) : (
-                  /* Default: Two-page Book Spread */
+                  /* Default: Two-page Book Spread (Figma pure white / dark slate paper) */
                   <div className="relative">
                     <div
-                      aria-hidden="true"
-                      className={`hidden sm:block absolute inset-x-1.5 -bottom-1.5 h-4 rounded-b-xl border ${isDark ? 'bg-[#1D1F28] border-[#2A2B36]' : 'bg-[#ECECF2] border-[#E0E0E8]'
-                        }`}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className={`hidden sm:block absolute inset-x-3 -bottom-3 h-4 rounded-b-xl ${isDark ? 'bg-[#15161D]' : 'bg-[#E2E2EA]/70'
-                        }`}
-                    />
-
-                    <div
-                      className={`relative grid grid-cols-2 rounded-xl overflow-hidden border shadow-[0_22px_55px_rgba(12,10,28,0.22)] min-h-[320px] sm:min-h-[620px] lg:min-h-[700px] ${isDark ? 'bg-[#1C1B26] border-[#2E2C45]' : 'bg-[#FAF6EE] border-[#E4D9C5]'
+                      className={`relative grid grid-cols-2 rounded-2xl overflow-hidden border min-h-[320px] sm:min-h-[620px] lg:min-h-[700px] transition-colors ${isDark
+                        ? 'bg-[#181726] border-[#2B293E] shadow-[0_18px_48px_rgba(0,0,0,0.45)]'
+                        : 'bg-white border-[#E6E4EF] shadow-[0_14px_40px_rgba(20,16,44,0.08)]'
                         }`}
                     >
                       {/* Center spine shading */}
                       <div
                         aria-hidden="true"
-                        className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 sm:w-12 z-10 bg-gradient-to-r from-transparent ${isDark ? 'via-black/45' : 'via-[#3D311E]/[0.10]'
+                        className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 sm:w-12 z-10 bg-gradient-to-r from-transparent ${isDark ? 'via-black/45' : 'via-[#141416]/[0.05]'
                           } to-transparent`}
                       />
                       <div
-                        className={`border-r flex flex-col justify-between min-w-0 ${isDark ? 'border-[#2E2C45]' : 'border-[#E6DCC8]'
+                        className={`border-r flex flex-col justify-between min-w-0 ${isDark ? 'border-[#2B293E]' : 'border-[#ECEAF3]'
                           }`}
                       >
                         {isRealPdfMode ? (
@@ -1535,152 +1617,95 @@ export default function ReaderView({
             </div>
           </div>
 
-          {/* Pinned Bottom Control Pill + Reading Progress Bar */}
+          {/* Pinned Bottom Status & Control Bar (Figma Design) */}
           <div
-            className={`flex-shrink-0 w-full px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 border-t backdrop-blur-sm transition-colors ${isDark
-              ? 'bg-[#14131D]/95 border-[#262436]'
+            className={`flex-shrink-0 w-full px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 border-t transition-colors ${isDark
+              ? 'bg-[#14131D] border-[#262436]'
               : 'bg-white border-[#E6E4EF]'
               }`}
           >
-            <div className="max-w-[1360px] w-full mx-auto space-y-2.5 sm:space-y-3">
-              {/* Control Pill */}
-              <div className="flex justify-center">
-                <div
-                  className={`inline-flex flex-wrap items-center justify-center gap-1 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-2xl border shadow-sm text-xs max-w-full ${isDark
-                    ? 'bg-[#181920] border-[#2A2B36] text-[#C4C4CE]'
-                    : 'bg-white border-[#E5E5EA] text-[#52525B]'
+            <div className="max-w-[1440px] w-full mx-auto flex flex-wrap items-center justify-between gap-3 sm:gap-6">
+              {/* Left: Prev / Pages X-Y / Z / Next */}
+              <div className="inline-flex items-center gap-2 sm:gap-2.5 text-xs">
+                <button
+                  type="button"
+                  disabled={!canGoPrev}
+                  onClick={goPrev}
+                  aria-label="Previous page"
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer ${isDark
+                    ? 'border-[#2B293E] text-[#ECEAF5] hover:bg-[#1F1E30]'
+                    : 'border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F5F4F9]'
                     }`}
                 >
-                  {/* Mobile Prev/Next buttons */}
-                  {viewMode !== 'list' && (
-                    <div
-                      className={`flex sm:hidden items-center gap-1 pr-2 border-r ${isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
-                        }`}
-                    >
-                      <button
-                        type="button"
-                        disabled={!canGoPrev}
-                        onClick={goPrev}
-                        aria-label="Previous page"
-                        className={`p-1.5 rounded-lg border disabled:opacity-35 ${isDark ? 'border-[#2A2B36] text-[#E8E8EE]' : 'border-[#E5E5EA] text-[#141416]'
-                          }`}
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canGoNext}
-                        onClick={goNext}
-                        aria-label="Next page"
-                        className={`p-1.5 rounded-lg disabled:opacity-35 ${isDark ? 'bg-[#4B3AE8] text-white' : 'bg-[#141416] text-white'
-                          }`}
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
 
-                  {/* Pagination */}
-                  <form
-                    className={`inline-flex items-center gap-1.5 pr-2 sm:pr-3 border-r ${isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
-                      }`}
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      jumpToPage(pageInput);
-                    }}
-                  >
-                    <span className="text-[#8A8692]">Page</span>
-                    <input
-                      type="text"
-                      value={pageInput}
-                      onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, ''))}
-                      onBlur={() => jumpToPage(pageInput)}
-                      className={`w-9 text-center py-1 rounded-md border font-semibold tabular-nums focus:outline-none focus:border-[#4B3AE8] ${isDark
-                        ? 'border-[#2D2F3B] bg-[#1E2028] text-[#F3F4F6]'
-                        : 'border-[#E5E5EA] bg-white text-[#141416]'
-                        }`}
-                    />
-                    <span className="text-[#8A8692] tabular-nums">/ {totalPagesCount}</span>
-                  </form>
+                <span className={`tabular-nums whitespace-nowrap ${isDark ? 'text-[#9E9AB8]' : 'text-[#6E687A]'}`}>
+                  {viewMode === 'spread' ? 'Pages ' : 'Page '}
+                  <strong className={isDark ? 'text-white' : 'text-[#141416]'}>
+                    {viewMode === 'spread' ? `${leftPageNum}–${rightPageNum}` : activePageNum}
+                  </strong>
+                  {' / '}
+                  {totalPagesCount}
+                </span>
 
-                  {/* Zoom Controls */}
-                  <div
-                    className={`inline-flex items-center gap-1 sm:gap-1.5 px-1 sm:px-2 border-r ${isDark ? 'border-[#2A2B36]' : 'border-[#ECECF2]'
-                      }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setZoom((z) => Math.max(80, z - 10))}
-                      aria-label="Zoom out"
-                      className={`p-1 rounded cursor-pointer ${isDark ? 'hover:bg-[#242632] text-[#C4C4CE]' : 'hover:bg-[#F7F7FA] text-[#52525B]'
-                        }`}
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span
-                      className={`w-10 text-center font-semibold tabular-nums ${isDark ? 'text-[#F3F4F6]' : 'text-[#141416]'
-                        }`}
-                    >
-                      {zoom}%
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setZoom((z) => Math.min(130, z + 10))}
-                      aria-label="Zoom in"
-                      className={`p-1 rounded cursor-pointer ${isDark ? 'hover:bg-[#242632] text-[#C4C4CE]' : 'hover:bg-[#F7F7FA] text-[#52525B]'
-                        }`}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* View Mode Toggles */}
-                  <div className="inline-flex items-center gap-1 pl-1">
-                    {[
-                      { id: 'single', label: 'Single page', icon: File },
-                      ...(!isSimulatedMobile ? [{ id: 'spread', label: 'Two-page spread', icon: Columns2, desktopOnly: true }] : []),
-                      { id: 'list', label: 'Continuous view', icon: AlignJustify },
-                    ].map((mode) => {
-                      const Icon = mode.icon;
-                      const active = viewMode === mode.id;
-                      return (
-                        <button
-                          key={mode.id}
-                          type="button"
-                          onClick={() => setViewMode(mode.id)}
-                          title={mode.label}
-                          className={`w-7 h-7 rounded-lg items-center justify-center transition-colors cursor-pointer ${mode.desktopOnly ? 'hidden sm:flex' : 'flex'
-                            } ${active
-                              ? isDark
-                                ? 'bg-[#2C2559] text-[#A594FF]'
-                                : 'bg-[#EFEBFD] text-[#4B3AE8]'
-                              : isDark
-                                ? 'text-[#9A9AA6] hover:bg-[#242632] hover:text-white'
-                                : 'text-[#64606E] hover:bg-[#F7F7FA] hover:text-[#141416]'
-                            }`}
-                        >
-                          <Icon className="w-3.5 h-3.5" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  disabled={!canGoNext}
+                  onClick={goNext}
+                  aria-label="Next page"
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer ${isDark
+                    ? 'border-[#2B293E] text-[#ECEAF5] hover:bg-[#1F1E30]'
+                    : 'border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F5F4F9]'
+                    }`}
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
 
-              {/* Bottom Reading Progress Bar */}
-              <div className="flex items-center gap-3 text-[11px] font-semibold text-[#8A8692]">
-                <span className="tracking-[0.14em] uppercase whitespace-nowrap">
-                  Reading progress
-                </span>
-                <div className={`flex-1 h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-[#262730]' : 'bg-[#ECECF2]'}`}>
+              {/* Center: Progress Bar + % read */}
+              <div className="hidden sm:flex flex-1 max-w-md items-center gap-3 text-xs">
+                <div className={`flex-1 h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-[#262436]' : 'bg-[#ECEAF5]'}`}>
                   <div
                     className="h-full bg-[#4B3AE8] rounded-full transition-all duration-300"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
-                <span className={`whitespace-nowrap tabular-nums ${isDark ? 'text-[#9A9AA6]' : 'text-[#64606E]'}`}>
-                  {progressPct}% complete
+                <span className={`whitespace-nowrap tabular-nums font-medium ${isDark ? 'text-[#9E9AB8]' : 'text-[#6E687A]'}`}>
+                  {progressPct}% read
                 </span>
+              </div>
+
+              {/* Right: Circular Zoom Controls */}
+              <div className="inline-flex items-center gap-1.5 sm:gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(80, z - 10))}
+                  aria-label="Zoom out"
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${isDark
+                    ? 'border-[#2B293E] text-[#ECEAF5] hover:bg-[#1F1E30]'
+                    : 'border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F5F4F9]'
+                    }`}
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span
+                  className={`w-11 text-center font-bold tabular-nums ${isDark ? 'text-white' : 'text-[#141416]'
+                    }`}
+                >
+                  {zoom}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(130, z + 10))}
+                  aria-label="Zoom in"
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${isDark
+                    ? 'border-[#2B293E] text-[#ECEAF5] hover:bg-[#1F1E30]'
+                    : 'border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F5F4F9]'
+                    }`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           </div>
