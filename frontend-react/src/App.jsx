@@ -33,6 +33,7 @@ const HelpPage = lazy(() => import('./components/HelpPage'));
 const BookDetailPage = lazy(() => import('./components/BookDetailPage'));
 const ReaderView = lazy(() => import('./components/ReaderView'));
 const AudioPlayerModal = lazy(() => import('./components/AudioPlayerModal'));
+const OnboardingTour = lazy(() => import('./components/OnboardingTour'));
 
 function PageLoader() {
   return (
@@ -270,6 +271,8 @@ export default function App() {
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [onboardingKey, setOnboardingKey] = useState('default');
   const [isAuthenticated, setIsAuthenticated] = useState(
     () => localStorage.getItem('neuroread_auth') === 'true'
   );
@@ -495,6 +498,15 @@ export default function App() {
     setIsAuthenticated(true);
     setUserRole(authUser?.role || 'user');
     localStorage.setItem('neuroread_auth', 'true');
+    const userKey = String(authUser?.email || authUser?.id || 'default').toLowerCase();
+    setOnboardingKey(userKey);
+    try {
+      if (localStorage.getItem(`nr_onboarding_done:${userKey}`) !== '1') {
+        setIsOnboardingOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
     try {
       const res = await storageApi.listFiles({ pageSize: 50 });
       if (Array.isArray(res?.results)) {
@@ -904,6 +916,23 @@ export default function App() {
           onOpenChange={setIsPremiumPlansOpen}
           modalOnly
         />
+      )}
+
+      {isOnboardingOpen && (
+        <Suspense fallback={null}>
+          <OnboardingTour
+            isOpen={isOnboardingOpen}
+            onClose={() => {
+              setIsOnboardingOpen(false);
+              try {
+                localStorage.setItem(`nr_onboarding_done:${onboardingKey}`, '1');
+              } catch {
+                // ignore
+              }
+            }}
+            onNavigate={(navId) => handleNavChange(navId)}
+          />
+        </Suspense>
       )}
 
       <span className="hidden" aria-hidden="true"
