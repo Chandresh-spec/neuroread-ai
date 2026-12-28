@@ -21,7 +21,7 @@ function formatBytes(bytes = 0) {
   return `${Math.round(bytes / 1024 ** 2)} MB`;
 }
 
-export default function PremiumSection({ isPlansOpen: controlledOpen, onOpenChange }) {
+export default function PremiumSection({ isPlansOpen: controlledOpen, onOpenChange, modalOnly = false }) {
   const queryClient = useQueryClient();
   const [internalOpen, setInternalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('plans'); // plans | billing
@@ -176,6 +176,7 @@ export default function PremiumSection({ isPlansOpen: controlledOpen, onOpenChan
 
   return (
     <>
+      {!modalOnly && (
       <section id="premium-section" className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#231942] via-[#2A1E4F] to-[#1A1233] p-6 sm:p-10 lg:p-12 text-white shadow-[0_18px_48px_rgba(26,18,51,0.18)]">
         <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#6E5CF6]/20 blur-[90px] pointer-events-none" />
         <div className="absolute -bottom-20 -left-20 w-64 h-64 rounded-full bg-[#A29BFE]/10 blur-[80px] pointer-events-none" />
@@ -266,11 +267,12 @@ export default function PremiumSection({ isPlansOpen: controlledOpen, onOpenChan
           </div>
         </div>
       </section>
+      )}
 
       {/* Plans & Billing Dashboard Modal */}
       {isPlansOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setIsPlansOpen(false)}
         >
           <div

@@ -565,10 +565,7 @@ export default function App() {
           )}
           onToggleSaveBook={handleToggleSaveBook}
           onAddHighlight={handleAddHighlight}
-          onOpenPlans={() => {
-            setReaderBook(null);
-            setIsPremiumPlansOpen(true);
-          }}
+          onOpenPlans={() => setIsPremiumPlansOpen(true)}
         />
       ) : (
         /* App Frame */
@@ -869,6 +866,14 @@ export default function App() {
         onClose={() => setBookActionTarget(null)}
         onStartReading={handleOpenReader}
       />
+
+      {readerBook && (
+        <PremiumSection
+          isPlansOpen={isPremiumPlansOpen}
+          onOpenChange={setIsPremiumPlansOpen}
+          modalOnly
+        />
+      )}
 
       <span className="hidden" aria-hidden="true"
       />
