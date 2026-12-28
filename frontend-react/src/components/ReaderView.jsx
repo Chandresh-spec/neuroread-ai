@@ -1064,65 +1064,60 @@ export default function ReaderView({
         className={`sticky top-0 z-40 h-14 sm:h-[64px] border-b px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 transition-colors ${isDark ? 'bg-[#14131D] border-[#262436]' : 'bg-white border-[#E6E4EF]'
           }`}
       >
-        {/* Left: NeuroReader Logo + Segmented Nav Pills */}
-        <div className="flex items-center gap-3 sm:gap-5 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            title="Return to Library"
-            aria-label="Return to NeuroReader"
-            className="flex items-center gap-2 shrink-0 cursor-pointer group"
-          >
-            <img src="/logo.png" alt="NeuroReader" className="h-8 w-auto object-contain" />
-          </button>
-
-          <nav
-            aria-label="Reader navigation"
-            className={`hidden md:inline-flex items-center gap-0.5 p-1 rounded-full border ${isDark
-              ? 'bg-[#1B1A29] border-[#2B293E]'
-              : 'bg-[#F5F4F9] border-[#E6E4EF]'
-              }`}
-          >
-            {[
-              { id: 'discover', label: 'Discover', icon: Home, active: false },
-              { id: 'library', label: 'My Library', icon: BookOpen, active: false },
-              { id: 'pdfs', label: 'My PDFs', icon: FileText, active: true },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={onBack}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${item.active
-                    ? isDark
-                      ? 'bg-[#2A2842] text-[#B8AEFF] shadow-xs'
-                      : 'bg-white text-[#4B3AE8] border border-[#E6E4EF] shadow-xs font-semibold'
-                    : isDark
-                      ? 'text-[#9E9AB8] hover:text-white'
-                      : 'text-[#6E687A] hover:text-[#141416]'
-                    }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Compact mobile back button */}
+        {/* Left: Back button + NeuroReader Logo */}
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onBack}
             title="Return to Library"
             aria-label="Return to Library"
-            className={`md:hidden w-8 h-8 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${isDark
-              ? 'bg-[#1B1A29] border-[#2B293E] text-[#D4D4DC]'
-              : 'bg-white border-[#E6E4EF] text-[#3F3F46]'
+            className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${isDark
+              ? 'bg-[#1B1A29] border-[#2B293E] text-[#ECEAF5] hover:bg-[#252339]'
+              : 'bg-white border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F5F4F9]'
               }`}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
+
+          <button
+            type="button"
+            onClick={onBack}
+            title="Return to NeuroReader"
+            aria-label="Return to NeuroReader"
+            className={`hidden sm:flex items-center rounded-lg transition-opacity hover:opacity-90 cursor-pointer ${
+              isDark ? 'bg-white/95 px-2 py-0.5 shadow-xs' : ''
+            }`}
+          >
+            <img src="/logo.png" alt="NeuroReader" className="h-7 w-auto object-contain" />
+          </button>
+        </div>
+
+        {/* Center: Decorated & Animated Book Title + Author */}
+        <div className="reader-title-animated flex-1 flex flex-col items-center justify-center min-w-0 px-2">
+          <div className="flex items-center justify-center gap-2 max-w-full">
+            <span
+              aria-hidden="true"
+              className="hidden sm:inline-block w-1.5 h-1.5 rotate-45 rounded-[1px] bg-[#6D5CE7] shrink-0 opacity-80"
+            />
+            <h1
+              className={`font-editorial text-base sm:text-[20px] font-bold leading-tight tracking-tight truncate ${
+                isDark ? 'reader-title-gradient-dark' : 'reader-title-gradient-light'
+              }`}
+            >
+              {bookTitle}
+            </h1>
+            <span
+              aria-hidden="true"
+              className="hidden sm:inline-block w-1.5 h-1.5 rotate-45 rounded-[1px] bg-[#6D5CE7] shrink-0 opacity-80"
+            />
+          </div>
+          <div className="flex items-center justify-center gap-2 mt-0.5 max-w-full">
+            <span aria-hidden="true" className="hidden sm:block h-px w-5 bg-gradient-to-r from-transparent to-[#6D5CE7]/60" />
+            <span className={`text-[10.5px] sm:text-[11px] font-medium tracking-[0.06em] uppercase truncate ${isDark ? 'text-[#A6A2BF]' : 'text-[#6E687A]'}`}>
+              {bookAuthor}
+            </span>
+            <span aria-hidden="true" className="hidden sm:block h-px w-5 bg-gradient-to-l from-transparent to-[#6D5CE7]/60" />
+          </div>
         </div>
 
         {/* Right: Single Settings Button + Popover Menu */}
@@ -1396,19 +1391,6 @@ export default function ReaderView({
             panelPosition === 'left' ? 'lg:order-2' : 'lg:order-1'
           } flex-1 min-h-0 flex-col overflow-hidden min-w-0 relative lg:h-[calc(100vh-68px)]`}
         >
-          {/* Document Title Sub-header */}
-          <div className="flex-shrink-0 px-4 sm:px-6 lg:px-8 pt-3 pb-1.5 min-w-0">
-            <h1
-              className={`text-lg sm:text-[22px] font-bold leading-tight tracking-tight truncate ${isDark ? 'text-white' : 'text-[#141416]'
-                }`}
-            >
-              {bookTitle}
-            </h1>
-            <p className={`text-xs mt-0.5 truncate ${isDark ? 'text-[#9E9AB8]' : 'text-[#6E687A]'}`}>
-              {bookAuthor}
-            </p>
-          </div>
-
           {/* Scrollable Book Content Area */}
           <div
             onMouseMove={(e) => {

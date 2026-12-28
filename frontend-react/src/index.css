@@ -39,6 +39,60 @@
   font-family: 'Atkinson Hyperlegible', 'Inter', sans-serif;
 }
 
+/* Animated decorative book title in Reader navbar */
+@keyframes readerTitleShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes readerTitleEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reader-title-animated {
+  animation: readerTitleEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reader-title-gradient-light {
+  background: linear-gradient(90deg, #1E1635 0%, #4B3AE8 38%, #7C5CFA 55%, #1E1635 100%);
+  background-size: 240% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: readerTitleShimmer 6s ease-in-out infinite;
+}
+
+.reader-title-gradient-dark {
+  background: linear-gradient(90deg, #FFFFFF 0%, #C4B5FD 35%, #A78BFA 55%, #FFFFFF 100%);
+  background-size: 240% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: readerTitleShimmer 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-title-animated,
+  .reader-title-gradient-light,
+  .reader-title-gradient-dark {
+    animation: none;
+  }
+}
+
 /* Reader Range Sliders */
 input[type="range"].reader-slider {
   -webkit-appearance: none;
