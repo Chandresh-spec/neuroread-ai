@@ -618,7 +618,10 @@ export default function App() {
                   onBookAction={(book, mode) => setBookActionTarget({ book, mode })}
                 />
               ) : activeNav === 'library' ? (
-                <LibrarySection onOpenReader={handleOpenReader} />
+                <LibrarySection
+                  onOpenReader={handleOpenReader}
+                  onSelectBook={handleOpenBookDetail}
+                />
               ) : activeNav === 'my-files' ? (
                 <MyFilesSection
                   files={isAuthenticated ? userFiles : []}

@@ -287,6 +287,7 @@ export default function BookDetailPage({
               bookId={book.id}
               title={book.title}
               author={book.author}
+              coverUrl={book.coverUrl}
               className="shadow-[0_18px_36px_rgba(20,16,44,0.14)] !rounded-2xl"
             />
           </div>

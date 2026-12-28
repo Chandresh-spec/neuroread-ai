@@ -73,7 +73,12 @@ function mapStoreBookToLibrary(book) {
     verified: true,
     isFree,
     price: priceNum,
+    buyPrice: priceNum,
+    rentPrice: Number(book.rent_price || priceNum || 0),
     priceLabel: isFree ? 'Free' : `₹${priceNum.toFixed(0)}`,
+    rating: Number(book.rating || 0),
+    badge: book.badge || '',
+    synopsis: book.description || '',
     genre: book.category_name || 'General',
     format: 'E-book',
     readTime: `${estMinutes} min read`,
@@ -93,7 +98,7 @@ function mapStoreBookToLibrary(book) {
 
 const ITEMS_PER_PAGE = 9;
 
-export default function LibrarySection({ onOpenReader }) {
+export default function LibrarySection({ onOpenReader, onSelectBook }) {
   const queryClient = useQueryClient();
   const { data: books = libraryBooks } = useQuery({
     queryKey: ['library-books'],
@@ -797,7 +802,7 @@ export default function LibrarySection({ onOpenReader }) {
               return (
                 <div
                   key={book.id}
-                  onClick={() => setSelectedBookId(book.id)}
+                  onClick={() => (onSelectBook ? onSelectBook(book) : setSelectedBookId(book.id))}
                   className="bg-white hover:bg-[#FAF8F5] border border-[#E5DFD3] hover:border-[#CFC7B8] rounded-2xl p-3.5 flex flex-col justify-between transition-all cursor-pointer group shadow-2xs hover:shadow-md"
                 >
                   <div>
@@ -856,7 +861,11 @@ export default function LibrarySection({ onOpenReader }) {
                         if (isReadable) {
                           onOpenReader(book);
                         } else {
-                          setSelectedBookId(book.id);
+                          if (onSelectBook) {
+                            onSelectBook(book);
+                          } else {
+                            setSelectedBookId(book.id);
+                          }
                         }
                       }}
                       className={`inline-flex items-center gap-1 px-4 py-2 rounded-full text-xs font-bold transition-all active:scale-95 ${
