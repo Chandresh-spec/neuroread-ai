@@ -882,7 +882,7 @@ export default function ReaderView({
           note: explicitAction || 'page_chat',
         });
         if (typeof debit?.balance === 'number') {
-          setCreditWallet((prev) => ({ ...(prev || { limit: 50000 }), balance: debit.balance }));
+          setCreditWallet((prev) => ({ ...(prev || { limit: 2000 }), balance: debit.balance }));
           if (debit.balance <= 0) setLimitReached(true);
         }
       } catch (creditErr) {
@@ -894,7 +894,7 @@ export default function ReaderView({
           const isDaily = creditErr?.code === 'DAILY_AI_LIMIT_REACHED';
           setLimitReached(true);
           if (!isDaily) {
-            setCreditWallet((prev) => ({ ...(prev || { limit: 50000 }), balance: 0 }));
+            setCreditWallet((prev) => ({ ...(prev || { limit: 2000 }), balance: 0 }));
           }
           setMessages((prev) => [
             ...prev,
@@ -903,9 +903,7 @@ export default function ReaderView({
               role: 'assistant',
               page: refPage,
               body: [
-                isDaily
-                  ? 'You have used your 3 free AI requests for today. Upgrade your plan to keep chatting with NeuroAI.'
-                  : 'You have used all your free AI token credits. Upgrade your plan to keep chatting with NeuroAI.',
+                'You have reached your free AI limit. Upgrade your plan to keep chatting with NeuroAI.',
               ],
             },
           ]);
@@ -1875,7 +1873,7 @@ export default function ReaderView({
                     ? 'bg-[#23141D] border-[#4A2233] text-[#E28A9D]'
                     : 'bg-[#F9EBF0] border-[#F0CFD9] text-[#9E2A3B]'
                 }`}>
-                  <span>Free AI token limit (50,000) reached.</span>
+                  <span>Free AI limit reached.</span>
                   <button
                     type="button"
                     onClick={() => onOpenPlans?.()}

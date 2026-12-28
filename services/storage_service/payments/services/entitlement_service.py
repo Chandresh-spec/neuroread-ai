@@ -279,7 +279,7 @@ def consume_ai_credits(
             used_today = get_free_daily_ai_count(user_uuid, today_iso)
             if used_today >= FREE_DAILY_AI_REQUEST_LIMIT:
                 raise StorageError(
-                    "You have used your 3 free AI requests for today. Upgrade your plan to continue.",
+                    "You have reached your free AI limit. Upgrade your plan to continue.",
                     code="DAILY_AI_LIMIT_REACHED",
                     status_code=402,
                 )

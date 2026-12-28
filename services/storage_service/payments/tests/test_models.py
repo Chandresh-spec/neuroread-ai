@@ -27,7 +27,7 @@ def test_seed_default_plans_profitable_pricing():
     free = ensure_default_subscription_plans()
     assert free.slug == "free"
     assert free.price_paise == 0
-    assert free.ai_credits_per_cycle == 50000
+    assert free.ai_credits_per_cycle == 2000
     assert SubscriptionPlan.objects.filter(is_active=True).count() == 7
 
     expected_prices = {

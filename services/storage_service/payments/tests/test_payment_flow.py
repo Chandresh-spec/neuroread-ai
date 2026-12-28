@@ -126,8 +126,8 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
     assert SubscriptionCycle.objects.filter(entitlements_granted=True).count() == 1
 
     ent = UserEntitlement.objects.get(user_uuid=uuid.UUID("11111111-1111-1111-1111-111111111111"))
-    # Initial Free (50,000) + Gold Monthly (2,500,000) = 2,550,000 AI tokens
-    assert ent.ai_credits_balance == 2550000
+    # Initial Free (2,000) + Gold Monthly (2,500,000) = 2,502,000 AI tokens
+    assert ent.ai_credits_balance == 2502000
     assert ent.has_feature("advanced_ai_tools") is True
     assert ent.storage_quota_bytes == 5 * 1024 * 1024 * 1024
     # Existing StorageAccount synced!
@@ -184,7 +184,7 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
     assert wh_dup.data["status"] == "already_processed"
 
     ent.refresh_from_db()
-    assert ent.ai_credits_balance == 2550000  # STILL 2,550,000, never double-granted!
+    assert ent.ai_credits_balance == 2502000  # STILL 2,502,000, never double-granted!
     assert AICreditTransaction.objects.filter(transaction_type="GRANT").count() == 2  # init free + 1 gold grant
 
     # 7. Internal credit consumption (idempotent)
@@ -200,7 +200,7 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
         HTTP_X_INTERNAL_TOKEN=TEST_INTERNAL_TOKEN,
     )
     assert consume_res.status_code == 200
-    assert consume_res.data["balance_after"] == 2549500
+    assert consume_res.data["balance_after"] == 2501500
 
     # Replay same idempotency key -> does NOT deduct twice
     consume_dup = anon.post(
@@ -214,9 +214,9 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
         HTTP_X_INTERNAL_TOKEN=TEST_INTERNAL_TOKEN,
     )
     assert consume_dup.status_code == 200
-    assert consume_dup.data["balance_after"] == 2549500
+    assert consume_dup.data["balance_after"] == 2501500
     ent.refresh_from_db()
-    assert ent.ai_credits_balance == 2549500
+    assert ent.ai_credits_balance == 2501500
 
     # 8. Internal endpoint rejects missing token
     assert (
