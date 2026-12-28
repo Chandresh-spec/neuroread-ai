@@ -1759,58 +1759,11 @@ export default function ReaderView({
               )}
             </div>
 
-            {/* Scrollable Quick Actions + Conversation */}
+            {/* Scrollable Conversation */}
             <div className="box-border flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-5">
-              {/* Quick Actions 2x2 Grid */}
-              <div className="min-w-0">
-                <p className={`text-[10px] font-bold tracking-[0.14em] uppercase mb-2.5 ${isDark ? 'text-[#8B87A6]' : 'text-[#8A8692]'}`}>
-                  Quick actions
-                </p>
-                <div
-                  className="grid gap-2 min-w-0"
-                  style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
-                >
-                  {[
-                    {
-                      title: 'Summarize spread',
-                      prompt: 'Summarize the key ideas on this spread.',
-                    },
-                    {
-                      title: 'Explain passage',
-                      prompt: 'Explain the highlighted passage in plain language.',
-                      useQuote: true,
-                    },
-                    {
-                      title: 'Ask a question',
-                      prompt: 'What central theme is the author exploring here?',
-                    },
-                    {
-                      title: 'Define a word',
-                      prompt: 'Define the key phrasing in this context.',
-                      useQuote: true,
-                    },
-                  ].map((action) => (
-                    <button
-                      key={action.title}
-                      type="button"
-                      onClick={() =>
-                        sendAssistantMessage(action.prompt, action.useQuote ? highlightedText : '')
-                      }
-                      className={`box-border min-w-0 text-left px-3 py-2.5 rounded-xl border text-[11.5px] font-medium transition-colors cursor-pointer break-words ${
-                        isDark
-                          ? 'bg-[#1E1D31] hover:bg-[#272540] border-[#2E2C47] hover:border-[#6D5CE7] text-[#E4E1F5]'
-                          : 'bg-[#F7F6FA] hover:bg-[#EFEBFD] border-[#E6E4EF] hover:border-[#C5BAF7] text-[#3F3F46]'
-                      }`}
-                    >
-                      {action.title}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* Conversation */}
-              <div className={`space-y-3.5 pt-3 border-t ${isDark ? 'border-[#262436]' : 'border-[#EAE8F2]'}`}>
-                <p className={`text-[10px] font-bold tracking-[0.14em] uppercase pt-1 ${isDark ? 'text-[#8B87A6]' : 'text-[#8A8692]'}`}>
+              <div className="space-y-3.5">
+                <p className={`text-[10px] font-bold tracking-[0.14em] uppercase ${isDark ? 'text-[#8B87A6]' : 'text-[#8A8692]'}`}>
                   Conversation
                 </p>
 
@@ -1818,7 +1771,7 @@ export default function ReaderView({
                   <div className={`p-4 rounded-xl border text-xs ${
                     isDark ? 'bg-[#1D1B30] border-[#2C2A45] text-[#A6A2BF]' : 'bg-[#F7F6FA] border-[#E6E4EF] text-[#6E687A]'
                   }`}>
-                    Select text on the page or tap a quick action above to chat with NeuroAI.
+                    Select text on the page or type a question below to chat with NeuroAI.
                   </div>
                 ) : (
                   messages.map((msg) => {
