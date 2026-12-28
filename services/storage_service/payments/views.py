@@ -121,6 +121,19 @@ class PaymentVerifyView(APIView):
             razorpay_signature=ser.validated_data["razorpay_signature"],
             request_id=request.headers.get("X-Request-ID", ""),
         )
+        user_email = getattr(request.user, "email", "") or ""
+        if user_email and subscription and subscription.plan:
+            try:
+                from storage.services.email_service import email_service
+
+                email_service.send_subscription_welcome_email(
+                    recipient=user_email,
+                    plan_name=subscription.plan.name,
+                    storage_quota_bytes=entitlement.storage_quota_bytes,
+                    billing_interval=subscription.billing_interval,
+                )
+            except Exception:
+                pass
         return Response(
             {
                 "status": "activated",

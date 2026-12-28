@@ -202,6 +202,16 @@ class AuthService:
             request_id=request_id
         )
         await self.db.commit()
+        if response is not None:
+            try:
+                await email_service.send_login_alert_email(
+                    recipient=user.email,
+                    first_name=user.first_name or "",
+                    ip_address=ip_address,
+                    device_name="Web Browser",
+                )
+            except Exception as exc:
+                logger.warning("login_alert_email_failed", error=str(exc))
         return user
 
     async def login(
@@ -280,6 +290,16 @@ class AuthService:
         )
 
         await self.db.commit()
+        if response is not None:
+            try:
+                await email_service.send_login_alert_email(
+                    recipient=user.email,
+                    first_name=user.first_name or "",
+                    ip_address=ip_address,
+                    device_name="Web Browser",
+                )
+            except Exception as exc:
+                logger.warning("login_alert_email_failed", error=str(exc))
         return user, session
 
     async def rotate_refresh_token(

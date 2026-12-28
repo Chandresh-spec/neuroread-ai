@@ -169,6 +169,8 @@ S3_PRESIGNED_UPLOAD_TTL = int(os.getenv("S3_PRESIGNED_UPLOAD_TTL", "900"))
 S3_PRESIGNED_DOWNLOAD_TTL = int(os.getenv("S3_PRESIGNED_DOWNLOAD_TTL", "300"))
 S3_SSE_ALGORITHM = os.getenv("S3_SSE_ALGORITHM", "AES256")
 AWS_CLOUDFRONT_DOMAIN = os.getenv("AWS_CLOUDFRONT_DOMAIN", "").strip() or None
+EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "console").strip().lower()
+EMAIL_FROM_ADDRESS = os.getenv("EMAIL_FROM_ADDRESS", "noreply@neuroreader.in").strip()
 
 # CloudFront Signed URLs (for private PDFs; PEM key stays on EC2, never committed or exposed)
 CLOUDFRONT_DOMAIN = os.getenv("CLOUDFRONT_DOMAIN", "").strip() or None
