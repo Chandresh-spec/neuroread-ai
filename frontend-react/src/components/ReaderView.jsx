@@ -1375,25 +1375,57 @@ export default function ReaderView({
         </div>
       </header>
 
-      {/* Floating centered mobile "Ask me" pill over the PDF */}
+      {/* Floating centered mobile bottom bar: [ < ] [ Ask me ] [ > ] */}
       {mobilePane === 'reader' && (
-        <button
-          type="button"
-          onClick={() => setMobilePane('assistant')}
-          aria-label="Open NeuroAI Ask me"
-          className={`${isCompact ? 'inline-flex' : 'inline-flex lg:hidden'} fixed bottom-5 left-1/2 -translate-x-1/2 z-40 items-center gap-2 pl-2 pr-4 py-2 rounded-full shadow-[0_12px_32px_rgba(38,24,104,0.45)] border font-semibold text-xs transition-transform active:scale-95 cursor-pointer ${
-            isDark
-              ? 'bg-[#1D1A2B]/95 border-[#5B44C8] text-white backdrop-blur-md'
-              : 'bg-[#5B38D6] border-[#7B5BF0] text-white'
-          }`}
+        <div
+          className={`${isCompact ? 'flex' : 'flex lg:hidden'} fixed bottom-5 left-1/2 -translate-x-1/2 z-40 items-center gap-2.5`}
         >
-          <img
-            src="/neuroai-purple-icon.png"
-            alt="NeuroAI"
-            className="w-6 h-6 rounded-lg object-cover flex-shrink-0 ring-1 ring-white/25"
-          />
-          <span>Ask me</span>
-        </button>
+          {viewMode === 'single' && (
+            <button
+              type="button"
+              disabled={!canGoPrev}
+              onClick={goPrev}
+              aria-label="Previous page"
+              className={`w-10 h-10 rounded-full border shadow-[0_8px_24px_rgba(20,16,44,0.3)] flex items-center justify-center disabled:opacity-35 transition-transform active:scale-95 cursor-pointer ${
+                isDark
+                  ? 'bg-[#1D1A2B]/95 border-[#3A3552] text-white backdrop-blur-md'
+                  : 'bg-white/95 border-[#E0DAD0] text-[#2E2A35] backdrop-blur-md'
+              }`}
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setMobilePane('assistant')}
+            aria-label="Open NeuroAI Ask me"
+            className={`inline-flex items-center gap-2 pl-2 pr-4 py-2 rounded-full shadow-[0_12px_32px_rgba(38,24,104,0.45)] border font-semibold text-xs transition-transform active:scale-95 cursor-pointer ${
+              isDark
+                ? 'bg-[#1D1A2B]/95 border-[#5B44C8] text-white backdrop-blur-md'
+                : 'bg-[#5B38D6] border-[#7B5BF0] text-white'
+            }`}
+          >
+            <img
+              src="/neuroai-purple-icon.png"
+              alt="NeuroAI"
+              className="w-6 h-6 rounded-lg object-cover flex-shrink-0 ring-1 ring-white/25"
+            />
+            <span>Ask me</span>
+          </button>
+
+          {viewMode === 'single' && (
+            <button
+              type="button"
+              disabled={!canGoNext}
+              onClick={goNext}
+              aria-label="Next page"
+              className="w-10 h-10 rounded-full bg-[#6342E8] hover:bg-[#5334D6] text-white shadow-[0_8px_24px_rgba(99,66,232,0.45)] flex items-center justify-center disabled:opacity-35 transition-transform active:scale-95 cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          )}
+        </div>
       )}
 
       {/* ── B. MAIN WORKSPACE: LEFT READER PANE + RIGHT ASSISTANT SIDEBAR ── */}
