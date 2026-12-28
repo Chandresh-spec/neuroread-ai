@@ -21,6 +21,7 @@ import HomeBookCover from './HomeBookCover';
 import BookCommentsPage from './BookCommentsPage';
 import { trendingBooks, freeClassicBooks } from '../data/homeBooksData';
 import { paymentsApi, loadRazorpayScript } from '../utils/paymentsApi';
+import { bookstoreApi } from '../utils/bookstoreApi';
 
 const DEFAULT_CHAPTERS = [
   { num: '01', title: 'Starting where you are', access: 'Full book', isFree: false },
