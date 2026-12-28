@@ -123,17 +123,25 @@ class PaymentVerifyView(APIView):
         )
         user_email = getattr(request.user, "email", "") or ""
         if user_email and subscription and subscription.plan:
-            try:
-                from storage.services.email_service import email_service
+            import threading
+            from storage.services.email_service import email_service
 
-                email_service.send_subscription_welcome_email(
-                    recipient=user_email,
-                    plan_name=subscription.plan.name,
-                    storage_quota_bytes=entitlement.storage_quota_bytes,
-                    billing_interval=subscription.billing_interval,
-                )
-            except Exception:
-                pass
+            plan_name = subscription.plan.name
+            quota_bytes = entitlement.storage_quota_bytes
+            interval = subscription.billing_interval
+
+            def _send_welcome_bg():
+                try:
+                    email_service.send_subscription_welcome_email(
+                        recipient=user_email,
+                        plan_name=plan_name,
+                        storage_quota_bytes=quota_bytes,
+                        billing_interval=interval,
+                    )
+                except Exception:
+                    pass
+
+            threading.Thread(target=_send_welcome_bg, daemon=True).start()
         return Response(
             {
                 "status": "activated",

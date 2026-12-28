@@ -1,3 +1,4 @@
+import asyncio
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from app.core.config import settings
@@ -23,7 +24,8 @@ class EmailService:
         if self.provider == "ses":
             try:
                 client = self._get_ses_client()
-                client.send_email(
+                await asyncio.to_thread(
+                    client.send_email,
                     Source=self.sender,
                     Destination={"ToAddresses": [recipient]},
                     Message={
