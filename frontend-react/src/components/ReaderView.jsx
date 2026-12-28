@@ -1038,12 +1038,12 @@ export default function ReaderView({
   return (
     <div
       ref={containerRef}
-      className={`h-dvh overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible lg:overflow-x-clip w-full flex flex-col transition-colors ${isDark ? 'bg-[#0F0E16] text-[#ECEAF5]' : 'bg-[#F4F3F8] text-[#141416]'
+      className={`h-dvh overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible lg:overflow-x-clip w-full flex flex-col transition-colors ${isDark ? 'bg-[#0C0B10] text-[#E2DFEB]' : 'bg-[#EAE6F2] text-[#231F1B]'
         }`}
     >
-      {/* ── A. TOP NAVIGATION HEADER (Figma Layout) ──────────────────────── */}
+      {/* ── A. TOP NAVIGATION HEADER (Figma Soft Light / Black Mode) ─────── */}
       <header
-        className={`sticky top-0 z-40 h-14 sm:h-[64px] border-b px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 transition-colors ${isDark ? 'bg-[#14131D] border-[#262436]' : 'bg-white border-[#E6E4EF]'
+        className={`sticky top-0 z-40 h-14 sm:h-[72px] border-b px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 transition-colors ${isDark ? 'bg-[#111015] border-[#26232F]' : 'bg-[#FAF7F2] border-[#E5DFD5]'
           }`}
       >
         {/* Left: Single Back Button */}
@@ -1053,12 +1053,12 @@ export default function ReaderView({
             onClick={onBack}
             title="Back"
             aria-label="Back"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold shrink-0 transition-colors cursor-pointer ${isDark
-              ? 'bg-[#1B1A29] border-[#2B293E] text-[#ECEAF5] hover:bg-[#252339]'
-              : 'bg-white border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F5F4F9]'
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium shrink-0 transition-colors cursor-pointer ${isDark
+              ? 'bg-[#1D1B24] border-[#2F2C3B] text-[#D5D0E0] hover:bg-[#272431]'
+              : 'bg-white border-[#E0DAD0] text-[#2E2A35] hover:bg-[#F3EFE8]'
               }`}
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back</span>
           </button>
         </div>
@@ -1099,12 +1099,12 @@ export default function ReaderView({
             aria-expanded={isSettingsOpen}
             aria-haspopup="menu"
             aria-label="Reader settings"
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all cursor-pointer ${
               isSettingsOpen
-                ? 'bg-[#4B3AE8] border-[#4B3AE8] text-white shadow-sm'
+                ? 'bg-[#5B38D6] border-[#5B38D6] text-white shadow-sm'
                 : isDark
-                  ? 'bg-[#1B1A29] border-[#2B293E] text-[#ECEAF5] hover:bg-[#252339]'
-                  : 'bg-white border-[#E6E4EF] text-[#141416] hover:bg-[#F5F4F9]'
+                  ? 'bg-[#1D1B24] border-[#2F2C3B] text-[#D5D0E0] hover:bg-[#272431]'
+                  : 'bg-white border-[#E0DAD0] text-[#2E2A35] hover:bg-[#F3EFE8]'
             }`}
           >
             <Settings className={`w-4 h-4 transition-transform duration-200 ${isSettingsOpen ? 'rotate-45' : ''}`} />
@@ -1542,22 +1542,36 @@ export default function ReaderView({
                     )}
                   </div>
                 ) : (
-                  /* Default: Two-page Book Spread (Figma pure white / dark slate paper) */
+                  /* Default: 3D Open Two-Page Book Spread (Figma Parchment / Charcoal) */
                   <div className="relative">
+                    {/* Stacked multi-page bottom edges */}
+                    <div
+                      aria-hidden="true"
+                      className={`hidden sm:block absolute inset-x-1.5 -bottom-1.5 h-4 rounded-b-xl border ${
+                        isDark ? 'bg-[#1A1821] border-[#2D2A36]' : 'bg-[#E9DAC0] border-[#D7C6A8]'
+                      }`}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className={`hidden sm:block absolute inset-x-3 -bottom-3 h-4 rounded-b-xl border ${
+                        isDark ? 'bg-[#14131A] border-[#26232F]' : 'bg-[#DFCFAF] border-[#CEBB9A]'
+                      }`}
+                    />
+
                     <div
                       className={`relative grid grid-cols-2 rounded-2xl overflow-hidden border min-h-[320px] sm:min-h-[620px] lg:min-h-[700px] transition-colors ${isDark
-                        ? 'bg-[#181726] border-[#2B293E] shadow-[0_18px_48px_rgba(0,0,0,0.45)]'
-                        : 'bg-white border-[#E6E4EF] shadow-[0_14px_40px_rgba(20,16,44,0.08)]'
+                        ? 'bg-gradient-to-r from-[#1B1922] via-[#24212C] to-[#1B1922] border-[#2D2A36] shadow-[0_24px_60px_rgba(0,0,0,0.6)]'
+                        : 'bg-gradient-to-r from-[#F7EBD3] via-[#EFE0C2] to-[#F7EBD3] border-[#D4C2A3] shadow-[0_22px_52px_rgba(52,38,18,0.18)]'
                         }`}
                     >
                       {/* Center spine shading */}
                       <div
                         aria-hidden="true"
-                        className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 sm:w-12 z-10 bg-gradient-to-r from-transparent ${isDark ? 'via-black/45' : 'via-[#141416]/[0.05]'
+                        className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-6 sm:w-14 z-10 bg-gradient-to-r from-transparent ${isDark ? 'via-[#0F0E14]/80' : 'via-[#9C8358]/25'
                           } to-transparent`}
                       />
                       <div
-                        className={`border-r flex flex-col justify-between min-w-0 ${isDark ? 'border-[#2B293E]' : 'border-[#ECEAF3]'
+                        className={`border-r flex flex-col justify-between min-w-0 ${isDark ? 'border-[#2D2A36]' : 'border-[#D4C2A3]/70'
                           }`}
                       >
                         {isRealPdfMode ? (
@@ -1660,9 +1674,11 @@ export default function ReaderView({
                   disabled={!canGoNext}
                   onClick={goNext}
                   aria-label="Next spread"
-                  className="hidden sm:flex absolute right-1 xl:right-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#6D5CE7] hover:bg-[#5B4BDB] text-white shadow-lg items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+                  className={`hidden sm:flex absolute right-1 xl:right-2 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full text-white shadow-lg items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer ${
+                    isDark ? 'bg-[#6B46F0] hover:bg-[#5A36E0]' : 'bg-[#6342E8] hover:bg-[#5334D6]'
+                  }`}
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-5 h-5" />
                 </button>
               )}
             </div>
@@ -1677,10 +1693,10 @@ export default function ReaderView({
             panelPosition === 'left'
               ? 'lg:order-1 lg:border-r'
               : 'lg:order-2 lg:border-l'
-          } assistant-resizable-panel relative box-border w-full flex-shrink-0 flex-col min-w-0 border-t lg:border-t-0 h-[calc(100dvh-102px)] lg:h-[calc(100vh-64px)] lg:sticky lg:top-[64px] transition-colors ${
+          } assistant-resizable-panel relative box-border w-full flex-shrink-0 flex-col min-w-0 border-t lg:border-t-0 h-[calc(100dvh-102px)] lg:h-[calc(100vh-72px)] lg:sticky lg:top-[72px] transition-colors ${
             isDark
-              ? 'bg-[#161522] border-[#2B293E] text-[#ECEAF5]'
-              : 'bg-white border-[#E6E4EF] text-[#141416]'
+              ? 'bg-[#111015] border-[#26232F] text-[#E2DFEB]'
+              : 'bg-[#FAF7F2] border-[#E5DFD5] text-[#25222B]'
           }`}
         >
           {/* Invisible 8px Resize Grab Area (flips automatically with Left/Right docking) */}
@@ -1739,14 +1755,18 @@ export default function ReaderView({
               </div>
 
               {limitReached && (
-                <div className={`rounded-xl border px-3 py-2.5 text-[11px] flex items-center justify-between gap-2 ${
-                  isDark ? 'bg-rose-500/15 border-rose-400/35 text-rose-100' : 'bg-rose-50 border-rose-200 text-rose-800'
+                <div className={`rounded-xl border px-3 py-2.5 text-[11.5px] flex items-center justify-between gap-2 ${
+                  isDark
+                    ? 'bg-[#23141D] border-[#4A2233] text-[#E28A9D]'
+                    : 'bg-[#F9EBF0] border-[#F0CFD9] text-[#9E2A3B]'
                 }`}>
                   <span>Free AI token limit (3,500) reached.</span>
                   <button
                     type="button"
                     onClick={() => onOpenPlans?.()}
-                    className="px-2.5 py-1 rounded-lg bg-[#4B3AE8] hover:bg-[#3A2AD9] text-white font-semibold whitespace-nowrap cursor-pointer"
+                    className={`px-2.5 py-1 rounded-lg text-white font-semibold whitespace-nowrap cursor-pointer ${
+                      isDark ? 'bg-[#6544EC] hover:bg-[#5534DC]' : 'bg-[#5B38D6] hover:bg-[#4B2AC6]'
+                    }`}
                   >
                     View Plans
                   </button>
@@ -1808,7 +1828,7 @@ export default function ReaderView({
                       return (
                         <div key={msg.id} className="flex justify-end">
                           <div className={`max-w-[85%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs font-medium ${
-                            isDark ? 'bg-[#4B3AE8] text-white' : 'bg-[#EFEBFD] text-[#4B3AE8]'
+                            isDark ? 'bg-[#2E2344] text-[#E5DDF7]' : 'bg-[#E5DDF5] text-[#4332A6]'
                           }`}>
                             {msg.text}
                           </div>
@@ -1835,10 +1855,10 @@ export default function ReaderView({
                         <button
                           type="button"
                           onClick={() => jumpToPage(msg.page)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
                             isDark
-                              ? 'bg-[#25233F] hover:bg-[#312E52] border-[#3C3866] text-[#B8AEFF]'
-                              : 'bg-white hover:bg-[#F5F3FA] border-[#E6E4EF] text-[#64606E]'
+                              ? 'bg-[#1F1D28] hover:bg-[#2A2736] border-[#332F40] text-[#D5D0E0]'
+                              : 'bg-[#F3F0EA] hover:bg-[#E8E3D9] border-[#DDD7CD] text-[#4A4552]'
                           }`}
                         >
                           <FileText className="w-3 h-3" />
@@ -1854,11 +1874,11 @@ export default function ReaderView({
 
             {/* Bottom Composer */}
             <div className={`box-border min-w-0 px-5 py-3 sm:py-4 border-t space-y-2 ${
-              isDark ? 'border-[#262436] bg-[#161522]' : 'border-[#EAE8F2] bg-white'
+              isDark ? 'border-[#26232F] bg-[#111015]' : 'border-[#E5DFD5] bg-[#FAF7F2]'
             }`}>
               <form
-                className={`box-border flex items-center gap-2 min-w-0 p-1.5 pl-4 rounded-full border focus-within:border-[#4B3AE8] transition-colors ${
-                  isDark ? 'bg-[#0F0E16] border-[#2E2C47]' : 'bg-[#F7F6FA] border-[#E6E4EF]'
+                className={`box-border flex items-center gap-2 min-w-0 p-1.5 pl-4 rounded-full border focus-within:border-[#6342E8] transition-colors ${
+                  isDark ? 'bg-[#191721] border-[#2E2A3A]' : 'bg-[#F2EFE9] border-[#DFD9CE]'
                 }`}
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1871,14 +1891,18 @@ export default function ReaderView({
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder="Ask about this book..."
                   className={`flex-1 text-xs bg-transparent focus:outline-none min-w-0 ${
-                    isDark ? 'text-white placeholder-[#7F7B9A]' : 'text-[#141416] placeholder-[#8A8692]'
+                    isDark ? 'text-[#E2DFEB] placeholder-[#7C768B]' : 'text-[#25222B] placeholder-[#8A8279]'
                   }`}
                 />
                 <button
                   type="submit"
                   disabled={!chatInput.trim()}
                   aria-label="Send message"
-                  className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#4B3AE8] hover:bg-[#3A2AD9] disabled:opacity-40 text-white transition-colors cursor-pointer flex-shrink-0"
+                  className={`inline-flex items-center justify-center w-9 h-9 rounded-full text-white transition-colors cursor-pointer flex-shrink-0 ${
+                    isDark
+                      ? 'bg-[#6544EC] hover:bg-[#5534DC] disabled:bg-[#332A4A] disabled:text-[#8B82A4]'
+                      : 'bg-[#5B38D6] hover:bg-[#4B2AC6] disabled:bg-[#D8CEE8] disabled:text-[#6B5A8E]'
+                  }`}
                 >
                   <ArrowRight className="w-4 h-4 -rotate-90" />
                 </button>
