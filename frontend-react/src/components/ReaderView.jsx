@@ -691,25 +691,7 @@ export default function ReaderView({
     return Math.min(100, Math.max(1, Math.round((current / Math.max(1, totalPagesCount)) * 100)));
   }, [viewMode, singlePageIndex, rightPageNum, totalPagesCount]);
 
-  const [messages, setMessages] = useState(() => [
-    {
-      id: 'initial-1',
-      role: 'user-quote',
-      page: 1,
-      excerpt:
-        fallbackPages[0]?.[0]?.slice(0, 125) ||
-        'Open any PDF to read it page by page with your Reading assistant.',
-      prompt: 'What does this opening page cover?',
-    },
-    {
-      id: 'initial-2',
-      role: 'assistant',
-      page: 1,
-      body: [
-        `I’m ready to help you read ${bookTitle}. Use any Quick Action above or ask a question below to summarize, explain, or define terms from the current spread.`,
-      ],
-    },
-  ]);
+  const [messages, setMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [creditWallet, setCreditWallet] = useState(null);
@@ -1756,66 +1738,6 @@ export default function ReaderView({
                 </button>
               </div>
 
-              {/* Panel Position Switcher (Left / Right) */}
-              <div className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
-                isDark ? 'bg-[#1D1B30] border-[#2C2A45]' : 'bg-[#F7F6FA] border-[#E6E4EF]'
-              }`}>
-                <span className={`text-[11px] font-medium ${isDark ? 'text-[#A6A2BF]' : 'text-[#6E687A]'}`}>Panel position</span>
-                <div className={`inline-flex items-center gap-1 p-0.5 rounded-lg border ${
-                  isDark ? 'bg-[#12111F] border-[#2A2842]' : 'bg-white border-[#E6E4EF]'
-                }`}>
-                  {['left', 'right'].map((pos) => {
-                    const active = panelPosition === pos;
-                    return (
-                      <button
-                        key={pos}
-                        type="button"
-                        onClick={() => handleChangePanelPosition(pos)}
-                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#4B3AE8] text-white shadow-xs'
-                            : isDark
-                              ? 'text-[#9E9AB8] hover:text-white'
-                              : 'text-[#6E687A] hover:text-[#141416]'
-                        }`}
-                      >
-                        {pos}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Spread Context Bar */}
-              <div className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-[11px] ${
-                isDark ? 'bg-[#1F1E33] border-[#2E2C47]' : 'bg-[#F7F6FA] border-[#E6E4EF]'
-              }`}>
-                <span className={`inline-flex items-center gap-1.5 font-medium truncate ${isDark ? 'text-[#D6D2EC]' : 'text-[#3F3F46]'}`}>
-                  <BookOpen className="w-3.5 h-3.5 text-[#4B3AE8] flex-shrink-0" />
-                  <span className="truncate">
-                    Pages {viewMode === 'single' ? activePageNum : `${leftPageNum}–${rightPageNum}`}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onOpenPlans?.()}
-                  className={`tabular-nums whitespace-nowrap font-semibold px-2 py-0.5 rounded-md cursor-pointer ${
-                    limitReached
-                      ? isDark
-                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                        : 'bg-rose-50 text-rose-700 border border-rose-200'
-                      : isDark
-                        ? 'bg-[#2A2847] text-[#C4BDFF]'
-                        : 'bg-[#EFEBFD] text-[#4B3AE8]'
-                  }`}
-                  title="View AI token plan details"
-                >
-                  {creditWallet
-                    ? `${creditWallet.balance.toLocaleString()} tokens left`
-                    : '3,500 free tokens'}
-                </button>
-              </div>
-
               {limitReached && (
                 <div className={`rounded-xl border px-3 py-2.5 text-[11px] flex items-center justify-between gap-2 ${
                   isDark ? 'bg-rose-500/15 border-rose-400/35 text-rose-100' : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -1836,15 +1758,21 @@ export default function ReaderView({
             <div className="box-border flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-5">
               {/* Conversation */}
               <div className="space-y-3.5">
-                <p className={`text-[10px] font-bold tracking-[0.14em] uppercase ${isDark ? 'text-[#8B87A6]' : 'text-[#8A8692]'}`}>
-                  Conversation
-                </p>
-
                 {messages.length === 0 ? (
-                  <div className={`p-4 rounded-xl border text-xs ${
-                    isDark ? 'bg-[#1D1B30] border-[#2C2A45] text-[#A6A2BF]' : 'bg-[#F7F6FA] border-[#E6E4EF] text-[#6E687A]'
+                  <div className={`flex flex-col items-center text-center px-4 py-8 rounded-2xl border space-y-3 ${
+                    isDark ? 'bg-[#1D1B30]/70 border-[#2C2A45]' : 'bg-[#F7F6FA] border-[#E6E4EF]'
                   }`}>
-                    Select text on the page or type a question below to chat with NeuroAI.
+                    <div className="w-12 h-12 rounded-2xl bg-white border border-[#E6E4EF] flex items-center justify-center overflow-hidden p-1 shadow-xs">
+                      <img src="/neuroai-mascot.png" alt="NeuroAI" className="w-full h-full object-contain" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className={`text-sm font-bold ${isDark ? 'text-white' : 'text-[#141416]'}`}>
+                        Welcome to NeuroAI
+                      </p>
+                      <p className={`text-xs leading-relaxed ${isDark ? 'text-[#A6A2BF]' : 'text-[#6E687A]'}`}>
+                        Ask anything about <span className="font-semibold">{bookTitle}</span>, or highlight any text on the page to explain or summarize it.
+                      </p>
+                    </div>
                   </div>
                 ) : (
                   messages.map((msg) => {
