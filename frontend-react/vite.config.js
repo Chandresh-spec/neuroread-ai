@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  base: '/',
+  base: process.env.VITE_ASSET_CDN_URL || '/',
   plugins: [react(), tailwindcss()],
   build: {
     target: 'es2020',

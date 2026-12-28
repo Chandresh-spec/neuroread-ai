@@ -4,6 +4,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install
 COPY . .
+ARG VITE_ASSET_CDN_URL=""
+ENV VITE_ASSET_CDN_URL=$VITE_ASSET_CDN_URL
 RUN npm run build
 
 FROM nginx:alpine
