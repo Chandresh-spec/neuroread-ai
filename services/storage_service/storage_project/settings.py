@@ -21,6 +21,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "corsheaders",
     "storage.apps.StorageConfig",
+    "payments.apps.PaymentsConfig",
 ]
 
 MIDDLEWARE = [
@@ -176,6 +177,14 @@ CLOUDFRONT_PRIVATE_KEY_PATH = os.getenv("CLOUDFRONT_PRIVATE_KEY_PATH", "").strip
 CLOUDFRONT_SIGNED_URL_TTL = int(os.getenv("CLOUDFRONT_SIGNED_URL_TTL", os.getenv("S3_PRESIGNED_DOWNLOAD_TTL", "300")))
 
 TRENDING_BOOKS_CACHE_TTL = int(os.getenv("TRENDING_BOOKS_CACHE_TTL", "600"))
+
+# Razorpay Payment & Subscription Gateway (never expose secrets to frontend)
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "").strip() or None
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "").strip() or None
+RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "").strip() or None
+PAYMENTS_CACHE_TTL = int(os.getenv("PAYMENTS_CACHE_TTL", "300"))
+PAYMENTS_GRACE_PERIOD_DAYS = int(os.getenv("PAYMENTS_GRACE_PERIOD_DAYS", "3"))
+INTERNAL_SERVICE_TOKEN = os.getenv("INTERNAL_SERVICE_TOKEN", "").strip() or None
 
 # Storage policy (1 MiB = 1024 * 1024 bytes; 500 MiB free default)
 FREE_PLAN_QUOTA_BYTES = int(os.getenv("FREE_PLAN_QUOTA_BYTES", str(500 * 1024 * 1024)))

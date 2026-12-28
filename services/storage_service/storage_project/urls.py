@@ -9,5 +9,6 @@ urlpatterns = [
     path("health/ready/", HealthReadyView.as_view(), name="storage-health-ready"),
     path("api/storage/schema/", SpectacularAPIView.as_view(), name="storage-schema"),
     path("api/storage/docs/", SpectacularSwaggerView.as_view(url_name="storage-schema"), name="storage-docs"),
+    path("api/v1/", include("payments.urls")),
     path("api/", include("storage.urls")),
 ]
