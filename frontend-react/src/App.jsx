@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { queryClient } from './utils/queryClient';
 import Navbar from './components/Navbar';
-import BodySearchBar from './components/BodySearchBar';
 import HeroBanner from './components/HeroBanner';
 import TrendingSection from './components/TrendingSection';
 import PickUpSection from './components/PickUpSection';
@@ -10,31 +9,46 @@ import MostReadSection from './components/MostReadSection';
 import FreeBookshelfSection from './components/FreeBookshelfSection';
 import PremiumSection from './components/PremiumSection';
 import PdfWorkflowSection from './components/PdfWorkflowSection';
-import CuriositySection from './components/CuriositySection';
-import MyFilesSection from './components/MyFilesSection';
-import BookstoreSection from './components/BookstoreSection';
-import LibrarySection from './components/LibrarySection';
-import SavedBooksSection from './components/SavedBooksSection';
-import HighlightsSection from './components/HighlightsSection';
-import EditProfilePage from './components/EditProfilePage';
-import SettingsPage from './components/SettingsPage';
-import AccessibilityPage from './components/AccessibilityPage';
-import HelpPage from './components/HelpPage';
 import Footer from './components/Footer';
 import MobileBottomNav from './components/MobileBottomNav';
 import SearchModal from './components/SearchModal';
 import AddFileModal from './components/AddFileModal';
-import AudioPlayerModal from './components/AudioPlayerModal';
 import PreferencesModal from './components/PreferencesModal';
 import AccountDrawer from './components/AccountDrawer';
 import LoginModal from './components/LoginModal';
 import BookActionModal from './components/BookActionModal';
-import BookDetailPage from './components/BookDetailPage';
-import ReaderView from './components/ReaderView';
 import { INITIAL_SAVED_ITEMS, INITIAL_HIGHLIGHTS } from './data/userCollections';
-import { initialUserFiles } from './data/filesData';
 import { authApi } from './utils/apiClient';
 import { storageApi } from './utils/storageApi';
+
+// Route-level & heavy modal code splitting so the initial Home bundle stays light
+const LibrarySection = lazy(() => import('./components/LibrarySection'));
+const MyFilesSection = lazy(() => import('./components/MyFilesSection'));
+const SavedBooksSection = lazy(() => import('./components/SavedBooksSection'));
+const HighlightsSection = lazy(() => import('./components/HighlightsSection'));
+const EditProfilePage = lazy(() => import('./components/EditProfilePage'));
+const SettingsPage = lazy(() => import('./components/SettingsPage'));
+const AccessibilityPage = lazy(() => import('./components/AccessibilityPage'));
+const HelpPage = lazy(() => import('./components/HelpPage'));
+const BookDetailPage = lazy(() => import('./components/BookDetailPage'));
+const ReaderView = lazy(() => import('./components/ReaderView'));
+const AudioPlayerModal = lazy(() => import('./components/AudioPlayerModal'));
+
+function PageLoader() {
+  return (
+    <div
+      className="flex min-h-[40vh] w-full items-center justify-center py-12"
+      role="status"
+      aria-live="polite"
+      aria-label="Loading view"
+    >
+      <div className="flex flex-col items-center gap-3 text-sm text-[#71717A]">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#E4E4E7] border-t-[#4B3AE8]" />
+        <span>Loading…</span>
+      </div>
+    </div>
+  );
+}
 
 function mapBackendDocument(doc) {
   const bytes = doc.size_bytes || 0;
@@ -547,26 +561,34 @@ export default function App() {
     <div className={`min-h-screen bg-white text-[#141416] ${fontClass} ${lineSpacingClass}`}>
       {readerBook ? (
         /* Dedicated 3-Pane / Mobile-Tabbed Accessible Reader View */
-        <ReaderView
-          book={readerBook}
-          onBack={() => setReaderBook(null)}
-          onOpenSearch={() => setIsSearchOpen(true)}
-          onOpenAddFile={() => setIsAddFileOpen(true)}
-          onOpenProfile={() => setIsAccountMenuOpen(true)}
-          defaultTheme={readerTheme}
-          defaultFont={fontMode}
-          defaultTextSize={textSize}
-          defaultLineSpacing={lineSpacing}
-          defaultSpeed={audioDefaults.playbackSpeed}
-          focusMode={focusMode}
-          onChangeAccessibility={handleChangeAccessibility}
-          isBookSaved={savedItems.some(
-            (i) => i.id === (readerBook.id || readerBook.slug || readerBook.title)
-          )}
-          onToggleSaveBook={handleToggleSaveBook}
-          onAddHighlight={handleAddHighlight}
-          onOpenPlans={() => setIsPremiumPlansOpen(true)}
-        />
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen w-full items-center justify-center bg-[#18151F] text-[#E9E4F5]">
+              <PageLoader />
+            </div>
+          }
+        >
+          <ReaderView
+            book={readerBook}
+            onBack={() => setReaderBook(null)}
+            onOpenSearch={() => setIsSearchOpen(true)}
+            onOpenAddFile={() => setIsAddFileOpen(true)}
+            onOpenProfile={() => setIsAccountMenuOpen(true)}
+            defaultTheme={readerTheme}
+            defaultFont={fontMode}
+            defaultTextSize={textSize}
+            defaultLineSpacing={lineSpacing}
+            defaultSpeed={audioDefaults.playbackSpeed}
+            focusMode={focusMode}
+            onChangeAccessibility={handleChangeAccessibility}
+            isBookSaved={savedItems.some(
+              (i) => i.id === (readerBook.id || readerBook.slug || readerBook.title)
+            )}
+            onToggleSaveBook={handleToggleSaveBook}
+            onAddHighlight={handleAddHighlight}
+            onOpenPlans={() => setIsPremiumPlansOpen(true)}
+          />
+        </Suspense>
       ) : (
         /* App Frame */
         <div className={`min-h-screen flex flex-col ${textSizeClasses}`}>
@@ -602,6 +624,7 @@ export default function App() {
           {/* Main Centered Container */}
           <div className="flex-1 flex w-full">
             <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-8 space-y-8 sm:space-y-10 pb-6">
+              <Suspense fallback={<PageLoader />}>
               {detailBook ? (
                 <BookDetailPage
                   key={detailBook.id}
@@ -743,6 +766,7 @@ export default function App() {
                   />
                 </>
               )}
+              </Suspense>
             </main>
           </div>
 
@@ -795,13 +819,17 @@ export default function App() {
         }}
       />
 
-      <AudioPlayerModal
-        key={selectedAudioBook?.id || 'default'}
-        isOpen={isAudioPlayerOpen}
-        onClose={() => setIsAudioPlayerOpen(false)}
-        book={selectedAudioBook}
-        defaultSpeed={audioDefaults.playbackSpeed}
-      />
+      {isAudioPlayerOpen && (
+        <Suspense fallback={null}>
+          <AudioPlayerModal
+            key={selectedAudioBook?.id || 'default'}
+            isOpen={isAudioPlayerOpen}
+            onClose={() => setIsAudioPlayerOpen(false)}
+            book={selectedAudioBook}
+            defaultSpeed={audioDefaults.playbackSpeed}
+          />
+        </Suspense>
+      )}
 
       <PreferencesModal
         isOpen={isPreferencesOpen}
