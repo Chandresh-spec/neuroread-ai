@@ -1375,48 +1375,26 @@ export default function ReaderView({
         </div>
       </header>
 
-      {/* Mobile View Switcher (Reader vs Ask me with rabbit icon) */}
-      <div
-        className={`${isCompact ? 'flex' : 'flex lg:hidden'} border-b px-3 py-2 gap-2 transition-colors ${
-          isDark ? 'bg-[#111015] border-[#26232F]' : 'bg-[#FAF7F2] border-[#E5DFD5]'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => setMobilePane('reader')}
-          className={`flex-1 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-            mobilePane === 'reader'
-              ? isDark
-                ? 'bg-[#6544EC] text-white shadow-xs'
-                : 'bg-[#1F1B2E] text-white shadow-xs'
-              : isDark
-                ? 'bg-[#1D1B24] border border-[#2F2C3B] text-[#B8B2C8]'
-                : 'bg-white border border-[#E0DAD0] text-[#4A4552]'
-          }`}
-        >
-          Reader
-        </button>
+      {/* Floating centered mobile "Ask me" pill over the PDF */}
+      {mobilePane === 'reader' && (
         <button
           type="button"
           onClick={() => setMobilePane('assistant')}
-          className={`flex-1 py-1.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
-            mobilePane === 'assistant'
-              ? isDark
-                ? 'bg-[#6544EC] text-white shadow-xs'
-                : 'bg-[#5B38D6] text-white shadow-xs'
-              : isDark
-                ? 'bg-[#1D1B24] border border-[#2F2C3B] text-[#ECEAF5]'
-                : 'bg-white border border-[#E0DAD0] text-[#2E2A35]'
+          aria-label="Open NeuroAI Ask me"
+          className={`${isCompact ? 'inline-flex' : 'inline-flex lg:hidden'} fixed bottom-5 left-1/2 -translate-x-1/2 z-40 items-center gap-2 pl-2 pr-4 py-2 rounded-full shadow-[0_12px_32px_rgba(38,24,104,0.45)] border font-semibold text-xs transition-transform active:scale-95 cursor-pointer ${
+            isDark
+              ? 'bg-[#1D1A2B]/95 border-[#5B44C8] text-white backdrop-blur-md'
+              : 'bg-[#5B38D6] border-[#7B5BF0] text-white'
           }`}
         >
           <img
-            src="/neuroai-mascot.png"
+            src="/neuroai-purple-icon.png"
             alt="NeuroAI"
-            className="w-5 h-5 rounded-md object-cover flex-shrink-0"
+            className="w-6 h-6 rounded-lg object-cover flex-shrink-0 ring-1 ring-white/25"
           />
           <span>Ask me</span>
         </button>
-      </div>
+      )}
 
       {/* ── B. MAIN WORKSPACE: LEFT READER PANE + RIGHT ASSISTANT SIDEBAR ── */}
       <div
@@ -1795,7 +1773,7 @@ export default function ReaderView({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl overflow-hidden shadow-sm flex-shrink-0">
                     <img
-                      src="/neuroai-mascot.png"
+                      src="/neuroai-purple-icon.png"
                       alt="NeuroAI"
                       className="w-full h-full object-cover"
                     />
@@ -1809,19 +1787,33 @@ export default function ReaderView({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  title="New chat"
-                  aria-label="New chat"
-                  onClick={() => setMessages([])}
-                  className={`w-8 h-8 rounded-full inline-flex items-center justify-center border transition-colors cursor-pointer flex-shrink-0 ${
-                    isDark
-                      ? 'bg-white/10 hover:bg-white/15 border-white/10 text-white'
-                      : 'bg-white hover:bg-[#F5F3FA] border-[#E6E4EF] text-[#3F3F46]'
-                  }`}
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobilePane('reader')}
+                    className={`${isCompact ? 'inline-flex' : 'inline-flex lg:hidden'} items-center gap-1 px-2.5 py-1.5 rounded-full border text-[11px] font-semibold cursor-pointer ${
+                      isDark
+                        ? 'bg-[#1D1B24] border-[#2F2C3B] text-[#ECEAF5]'
+                        : 'bg-white border-[#E0DAD0] text-[#2E2A35]'
+                    }`}
+                  >
+                    <ArrowLeft className="w-3 h-3" />
+                    <span>PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="New chat"
+                    aria-label="New chat"
+                    onClick={() => setMessages([])}
+                    className={`w-8 h-8 rounded-full inline-flex items-center justify-center border transition-colors cursor-pointer flex-shrink-0 ${
+                      isDark
+                        ? 'bg-white/10 hover:bg-white/15 border-white/10 text-white'
+                        : 'bg-white hover:bg-[#F5F3FA] border-[#E6E4EF] text-[#3F3F46]'
+                    }`}
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {limitReached && (
@@ -1853,7 +1845,7 @@ export default function ReaderView({
                     isDark ? 'bg-[#1D1B30]/70 border-[#2C2A45]' : 'bg-[#F7F6FA] border-[#E6E4EF]'
                   }`}>
                     <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-sm">
-                      <img src="/neuroai-mascot.png" alt="NeuroAI" className="w-full h-full object-cover" />
+                      <img src="/neuroai-purple-icon.png" alt="NeuroAI" className="w-full h-full object-cover" />
                     </div>
                     <div className="space-y-1">
                       <p className={`text-sm font-bold ${isDark ? 'text-white' : 'text-[#141416]'}`}>
@@ -1910,7 +1902,7 @@ export default function ReaderView({
                         <div className="flex items-center gap-2">
                           <span className="w-6 h-6 rounded-md overflow-hidden flex-shrink-0">
                             <img
-                              src="/neuroai-mascot.png"
+                              src="/neuroai-purple-icon.png"
                               alt="NeuroAI"
                               className="w-full h-full object-cover"
                             />
