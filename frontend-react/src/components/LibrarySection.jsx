@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
+  Bookmark,
   BookOpen,
   Check,
   ChevronDown,
@@ -135,7 +136,13 @@ function mapStoreBookToLibrary(book) {
   };
 }
 
-export default function LibrarySection({ onOpenReader, onSelectBook }) {
+export default function LibrarySection({
+  onOpenReader,
+  onSelectBook,
+  savedIds,
+  onToggleSaveBook,
+  initialTab = 'all',
+}) {
   const queryClient = useQueryClient();
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -164,7 +171,11 @@ export default function LibrarySection({ onOpenReader, onSelectBook }) {
 
   const books = libraryPage?.items || [];
 
-  const [shelfTab, setShelfTab] = useState('all'); // all | owned
+  const [shelfTab, setShelfTab] = useState(initialTab || 'all'); // all | owned
+
+  useEffect(() => {
+    setShelfTab(initialTab || 'all');
+  }, [initialTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('featured');
   const [isSortOpen, setIsSortOpen] = useState(false);
@@ -751,7 +762,25 @@ export default function LibrarySection({ onOpenReader, onSelectBook }) {
                 className="group bg-white border border-[#EAE6F0] hover:border-[#CFC5E3] rounded-2xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-[0_12px_28px_rgba(24,16,44,0.08)] cursor-pointer"
               >
                 {/* Vertical Book Cover Showcase */}
-                <div className={`${backdrop} px-5 py-5 flex items-center justify-center`}>
+                <div className={`relative ${backdrop} px-5 py-5 flex items-center justify-center`}>
+                  {onToggleSaveBook && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleSaveBook(book);
+                      }}
+                      aria-label={savedIds?.has(book.id) ? 'Remove from saved' : 'Save book'}
+                      title={savedIds?.has(book.id) ? 'Saved' : 'Save book'}
+                      className={`absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full flex items-center justify-center transition-colors shadow-xs cursor-pointer ${
+                        savedIds?.has(book.id)
+                          ? 'bg-[#4B3AE8] text-white'
+                          : 'bg-white/90 text-[#6E677A] hover:text-[#4B3AE8] hover:bg-white border border-[#E6E2F0]'
+                      }`}
+                    >
+                      <Bookmark className={`w-3.5 h-3.5 ${savedIds?.has(book.id) ? 'fill-current' : ''}`} />
+                    </button>
+                  )}
                   <div className="relative w-full max-w-[126px] aspect-[2/3] rounded-lg overflow-hidden shadow-[0_10px_22px_rgba(20,16,44,0.18)] group-hover:-translate-y-1 transition-transform duration-300 bg-[#2C1B44]">
                     <LibraryCover
                       src={book.coverUrl}

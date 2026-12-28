@@ -13,7 +13,13 @@ function mapCategorySlug(categoryName = '') {
   return 'personal-growth';
 }
 
-export default function TrendingSection({ onSelectBook, onBookAction, onExploreAll }) {
+export default function TrendingSection({
+  onSelectBook,
+  onBookAction,
+  onExploreAll,
+  savedIds,
+  onToggleSaveBook,
+}) {
   const [activeCategory, setActiveCategory] = useState('for-you');
   const [bookmarks, setBookmarks] = useState({});
   const scrollContainerRef = useRef(null);
@@ -45,9 +51,13 @@ export default function TrendingSection({ onSelectBook, onBookAction, onExploreA
     refetchOnMount: false,
   });
 
-  const toggleBookmark = (e, id) => {
+  const toggleBookmark = (e, book) => {
     e.stopPropagation();
-    setBookmarks((prev) => ({ ...prev, [id]: !prev[id] }));
+    if (onToggleSaveBook) {
+      onToggleSaveBook(book);
+    } else {
+      setBookmarks((prev) => ({ ...prev, [book.id]: !prev[book.id] }));
+    }
   };
 
   const visibleBooks = useMemo(() => {
@@ -137,7 +147,7 @@ export default function TrendingSection({ onSelectBook, onBookAction, onExploreA
           className="flex gap-3.5 sm:gap-4 overflow-x-auto pb-2 scrollbar-none snap-x snap-mandatory scroll-smooth"
         >
           {visibleBooks.map((book) => {
-            const isSaved = !!bookmarks[book.id];
+            const isSaved = savedIds ? savedIds.has(book.id) : !!bookmarks[book.id];
             return (
               <article
                 key={book.id}
@@ -152,7 +162,7 @@ export default function TrendingSection({ onSelectBook, onBookAction, onExploreA
                     </span>
                     <button
                       type="button"
-                      onClick={(e) => toggleBookmark(e, book.id)}
+                      onClick={(e) => toggleBookmark(e, book)}
                       aria-label={isSaved ? 'Remove bookmark' : 'Save book'}
                       className={`p-1 rounded-full transition-colors flex-shrink-0 ${
                         isSaved

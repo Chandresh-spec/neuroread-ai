@@ -385,7 +385,7 @@ function AccountDrawerPanel({
             {[
               { id: 'highlights', label: 'Highlights', count: highlightsCount, icon: Pencil },
               { id: 'saved-books', label: 'Saved', count: savedCount, icon: Bookmark },
-              { id: 'library', label: 'Purchases', count: booksReadCount, icon: Receipt },
+              { id: 'purchases', label: 'Purchases', count: booksReadCount, icon: Receipt },
             ].map((item) => {
               const Icon = item.icon;
               return (

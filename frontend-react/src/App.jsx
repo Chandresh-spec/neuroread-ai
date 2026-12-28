@@ -271,6 +271,7 @@ export default function App() {
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [libraryInitialTab, setLibraryInitialTab] = useState('all');
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [onboardingKey, setOnboardingKey] = useState('default');
   const [isAuthenticated, setIsAuthenticated] = useState(
@@ -340,6 +341,13 @@ export default function App() {
     setReaderBook(null);
     setOpenedFromAccountMenu(true);
     setIsAccountMenuOpen(false);
+    if (itemId === 'purchases') {
+      setLibraryInitialTab('owned');
+      setActiveNav('library');
+      window.history.pushState({ neuroreadAccountPage: 'library' }, '');
+      return;
+    }
+    setLibraryInitialTab('all');
     setActiveNav(itemId);
     window.history.pushState({ neuroreadAccountPage: itemId }, '');
   };
@@ -656,6 +664,9 @@ export default function App() {
                 <LibrarySection
                   onOpenReader={handleOpenReader}
                   onSelectBook={handleOpenBookDetail}
+                  savedIds={new Set(savedItems.map((i) => i.id))}
+                  onToggleSaveBook={handleToggleSaveBook}
+                  initialTab={libraryInitialTab}
                 />
               ) : activeNav === 'my-files' ? (
                 <MyFilesSection
@@ -739,6 +750,8 @@ export default function App() {
                     onSelectBook={handleOpenBookDetail}
                     onBookAction={(book, mode) => setBookActionTarget({ book, mode })}
                     onExploreAll={() => handleNavChange('library')}
+                    savedIds={new Set(savedItems.map((i) => i.id))}
+                    onToggleSaveBook={handleToggleSaveBook}
                   />
 
                   {/* Pick up where you left off (visible for signed-in readers) */}
