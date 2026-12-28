@@ -898,7 +898,7 @@ export default function App() {
         onStartReading={handleOpenReader}
       />
 
-      {readerBook && (
+      {(readerBook || activeNav !== 'home' || detailBook) && (
         <PremiumSection
           isPlansOpen={isPremiumPlansOpen}
           onOpenChange={setIsPremiumPlansOpen}

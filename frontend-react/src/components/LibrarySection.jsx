@@ -854,7 +854,7 @@ export default function LibrarySection({ onOpenReader, onSelectBook }) {
       {/* ── 5. Slide-Over Filters Drawer ────────────────────────────────────── */}
       {isFiltersOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#1A1525]/35 backdrop-blur-[2px] flex justify-end"
+          className="fixed inset-x-0 top-0 bottom-16 md:bottom-0 z-50 bg-[#1A1525]/35 backdrop-blur-[2px] flex justify-end"
           onClick={() => setIsFiltersOpen(false)}
         >
           <div
