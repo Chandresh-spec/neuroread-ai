@@ -28,9 +28,10 @@ export default function MostReadSection({ onSelectBook, onBookAction, onExploreA
           coverUrl: b.cover_url || null,
         }));
     },
-    staleTime: 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: true,
+    staleTime: 15 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
   });
 
   const displayBooks = apiMostRead.length > 0 ? apiMostRead : mostReadBooks;

@@ -143,9 +143,10 @@ export default function LibrarySection({ onOpenReader, onSelectBook }) {
       const data = await bookstoreApi.listPublicBooks();
       return Array.isArray(data) ? data.map(mapStoreBookToLibrary) : [];
     },
-    staleTime: 60 * 1000,
-    gcTime: 15 * 60 * 1000,
-    refetchOnWindowFocus: true,
+    staleTime: 15 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
   });
 
   const [shelfTab, setShelfTab] = useState('all'); // all | owned

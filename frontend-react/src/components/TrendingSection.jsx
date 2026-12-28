@@ -39,10 +39,10 @@ export default function TrendingSection({ onSelectBook, onBookAction, onExploreA
         coverUrl: b.cover_url || null,
       }));
     },
-    staleTime: 10 * 1000,
-    gcTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: true,
-    refetchOnMount: 'always',
+    staleTime: 15 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
   });
 
   const toggleBookmark = (e, id) => {
