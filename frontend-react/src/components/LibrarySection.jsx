@@ -350,18 +350,13 @@ export default function LibrarySection({ onOpenReader, onSelectBook }) {
   return (
     <div className="space-y-6 sm:space-y-8 pb-8">
       {/* ── 1. Editorial Header ─────────────────────────────────────────────── */}
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="font-editorial text-3xl sm:text-[38px] font-bold text-[#1A1525] tracking-[-0.02em] leading-tight">
-            My Library
-          </h1>
-          <p className="text-xs sm:text-sm text-[#6E677A] mt-1">
-            Curated books from the NeuroReader catalog. Ready to read your way.
-          </p>
-        </div>
-        <span className="text-xs font-semibold text-[#6E677A] bg-[#F5F3FA] border border-[#E7E2F0] px-3 py-1 rounded-full tabular-nums flex-shrink-0">
-          {books.length} {books.length === 1 ? 'book' : 'books'}
-        </span>
+      <div>
+        <h1 className="font-editorial text-3xl sm:text-[38px] font-bold text-[#1A1525] tracking-[-0.02em] leading-tight">
+          My Library
+        </h1>
+        <p className="text-xs sm:text-sm text-[#6E677A] mt-1">
+          Curated books from the NeuroReader catalog. Ready to read your way.
+        </p>
       </div>
 
       {/* Feedback Banners */}
