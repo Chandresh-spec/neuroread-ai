@@ -96,7 +96,7 @@ export default function PremiumSection({ isPlansOpen: controlledOpen, onOpenChan
     if (!plan || plan.price_paise <= 0) {
       setCheckoutState({
         status: 'idle',
-        message: 'You are on the Free plan (500 MB storage & 10 AI credits included).',
+        message: 'You are on the Free plan (200 MB storage & 50,000 monthly AI tokens included).',
       });
       return;
     }

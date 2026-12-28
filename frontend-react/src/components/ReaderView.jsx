@@ -896,7 +896,7 @@ export default function ReaderView({
               role: 'assistant',
               page: refPage,
               body: [
-                'You have used all 3,500 free AI token credits. Upgrade your plan to keep chatting with Neurochat.',
+                'You have used all 50,000 free AI token credits. Upgrade your plan to keep chatting with NeuroAI.',
               ],
             },
           ]);
@@ -1854,7 +1854,7 @@ export default function ReaderView({
                     ? 'bg-[#23141D] border-[#4A2233] text-[#E28A9D]'
                     : 'bg-[#F9EBF0] border-[#F0CFD9] text-[#9E2A3B]'
                 }`}>
-                  <span>Free AI token limit (3,500) reached.</span>
+                  <span>Free AI token limit (50,000) reached.</span>
                   <button
                     type="button"
                     onClick={() => onOpenPlans?.()}

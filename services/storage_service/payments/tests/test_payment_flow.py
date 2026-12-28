@@ -57,25 +57,28 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
     client_a = _make_client("11111111-1111-1111-1111-111111111111")
     client_b = _make_client("22222222-2222-2222-2222-222222222222")
 
-    # 1. Public plans endpoint lists ₹1 paid plans
+    # 1. Public plans endpoint lists Free, Starter, Gold, and Diamond plans (7 active)
     plans_res = APIClient().get("/api/v1/plans/")
     assert plans_res.status_code == 200
-    assert len(plans_res.data) == 5
-    pro_plan = next(p for p in plans_res.data if p["slug"] == "pro-monthly")
-    assert pro_plan["price_paise"] == 100
-    assert pro_plan["price_rupees"] == 1.0
+    assert len(plans_res.data) == 7
+    starter_plan = next(p for p in plans_res.data if p["slug"] == "starter-monthly")
+    assert starter_plan["price_paise"] == 4900
+    assert starter_plan["price_rupees"] == 49.0
+    gold_plan = next(p for p in plans_res.data if p["slug"] == "gold-monthly")
+    assert gold_plan["price_paise"] == 24900
+    assert gold_plan["price_rupees"] == 249.0
 
     # 2. Create server-side order (client price tampered -> ignored!)
     with patch("payments.services.order_service.razorpay_client.create_order") as mock_create:
-        mock_create.return_value = {"id": "order_rzp_001", "amount": 100, "currency": "INR"}
+        mock_create.return_value = {"id": "order_rzp_001", "amount": 24900, "currency": "INR"}
         order_res = client_a.post(
             "/api/v1/orders/",
-            {"plan_id": "pro-monthly", "amount": 0, "price": 0},
+            {"plan_id": "gold-monthly", "amount": 0, "price": 0},
             format="json",
         )
     assert order_res.status_code == 201
     assert order_res.data["razorpay"]["order_id"] == "order_rzp_001"
-    assert order_res.data["razorpay"]["amount"] == 100
+    assert order_res.data["razorpay"]["amount"] == 24900
     assert order_res.data["razorpay"]["key_id"] == TEST_KEY_ID
     order_id = order_res.data["order"]["id"]
 
@@ -101,7 +104,7 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
         mock_fetch.return_value = {
             "id": "pay_rzp_001",
             "order_id": "order_rzp_001",
-            "amount": 100,
+            "amount": 24900,
             "currency": "INR",
             "status": "captured",
             "method": "upi",
@@ -123,13 +126,13 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
     assert SubscriptionCycle.objects.filter(entitlements_granted=True).count() == 1
 
     ent = UserEntitlement.objects.get(user_uuid=uuid.UUID("11111111-1111-1111-1111-111111111111"))
-    # Initial Free (3500) + Pro Monthly (500) = 4000 AI credits
-    assert ent.ai_credits_balance == 4000
+    # Initial Free (50,000) + Gold Monthly (2,500,000) = 2,550,000 AI tokens
+    assert ent.ai_credits_balance == 2550000
     assert ent.has_feature("advanced_ai_tools") is True
-    assert ent.storage_quota_bytes == 10 * 1024 * 1024 * 1024
+    assert ent.storage_quota_bytes == 5 * 1024 * 1024 * 1024
     # Existing StorageAccount synced!
     sa = StorageAccount.objects.get(user_uuid=uuid.UUID("11111111-1111-1111-1111-111111111111"))
-    assert sa.total_bytes == 10 * 1024 * 1024 * 1024
+    assert sa.total_bytes == 5 * 1024 * 1024 * 1024
 
     # 6. Duplicate webhook for SAME payment MUST NOT double-grant credits
     webhook_payload = json.dumps(
@@ -140,7 +143,7 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
                     "entity": {
                         "id": "pay_rzp_001",
                         "order_id": "order_rzp_001",
-                        "amount": 100,
+                        "amount": 24900,
                         "currency": "INR",
                         "method": "upi",
                     }
@@ -181,39 +184,39 @@ def test_full_order_verify_webhook_idempotency_and_credits_flow():
     assert wh_dup.data["status"] == "already_processed"
 
     ent.refresh_from_db()
-    assert ent.ai_credits_balance == 4000  # STILL 4000, never double-granted!
-    assert AICreditTransaction.objects.filter(transaction_type="GRANT").count() == 2  # init free + 1 pro grant
+    assert ent.ai_credits_balance == 2550000  # STILL 2,550,000, never double-granted!
+    assert AICreditTransaction.objects.filter(transaction_type="GRANT").count() == 2  # init free + 1 gold grant
 
     # 7. Internal credit consumption (idempotent)
     consume_res = anon.post(
         "/api/v1/internal/credits/consume/",
         {
             "user_uuid": "11111111-1111-1111-1111-111111111111",
-            "amount": 5,
+            "amount": 500,
             "idempotency_key": "ai-chat-req-1",
-            "note": "Pro chat message",
+            "note": "Gold chat message",
         },
         format="json",
         HTTP_X_INTERNAL_TOKEN=TEST_INTERNAL_TOKEN,
     )
     assert consume_res.status_code == 200
-    assert consume_res.data["balance_after"] == 3995
+    assert consume_res.data["balance_after"] == 2549500
 
     # Replay same idempotency key -> does NOT deduct twice
     consume_dup = anon.post(
         "/api/v1/internal/credits/consume/",
         {
             "user_uuid": "11111111-1111-1111-1111-111111111111",
-            "amount": 5,
+            "amount": 500,
             "idempotency_key": "ai-chat-req-1",
         },
         format="json",
         HTTP_X_INTERNAL_TOKEN=TEST_INTERNAL_TOKEN,
     )
     assert consume_dup.status_code == 200
-    assert consume_dup.data["balance_after"] == 3995
+    assert consume_dup.data["balance_after"] == 2549500
     ent.refresh_from_db()
-    assert ent.ai_credits_balance == 3995
+    assert ent.ai_credits_balance == 2549500
 
     # 8. Internal endpoint rejects missing token
     assert (
