@@ -1064,31 +1064,20 @@ export default function ReaderView({
         className={`sticky top-0 z-40 h-14 sm:h-[64px] border-b px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 transition-colors ${isDark ? 'bg-[#14131D] border-[#262436]' : 'bg-white border-[#E6E4EF]'
           }`}
       >
-        {/* Left: Back button + NeuroReader Logo */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Left: Single Back Button */}
+        <div className="flex items-center shrink-0">
           <button
             type="button"
             onClick={onBack}
-            title="Return to Library"
-            aria-label="Return to Library"
-            className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${isDark
+            title="Back"
+            aria-label="Back"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold shrink-0 transition-colors cursor-pointer ${isDark
               ? 'bg-[#1B1A29] border-[#2B293E] text-[#ECEAF5] hover:bg-[#252339]'
               : 'bg-white border-[#E6E4EF] text-[#3F3F46] hover:bg-[#F5F4F9]'
               }`}
           >
             <ArrowLeft className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onBack}
-            title="Return to NeuroReader"
-            aria-label="Return to NeuroReader"
-            className={`hidden sm:flex items-center rounded-lg transition-opacity hover:opacity-90 cursor-pointer ${
-              isDark ? 'bg-white/95 px-2 py-0.5 shadow-xs' : ''
-            }`}
-          >
-            <img src="/logo.png" alt="NeuroReader" className="h-7 w-auto object-contain" />
+            <span>Back</span>
           </button>
         </div>
 
