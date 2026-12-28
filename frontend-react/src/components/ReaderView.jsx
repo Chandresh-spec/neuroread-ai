@@ -882,13 +882,20 @@ export default function ReaderView({
           note: explicitAction || 'page_chat',
         });
         if (typeof debit?.balance === 'number') {
-          setCreditWallet((prev) => ({ ...(prev || { limit: 3500 }), balance: debit.balance }));
+          setCreditWallet((prev) => ({ ...(prev || { limit: 50000 }), balance: debit.balance }));
           if (debit.balance <= 0) setLimitReached(true);
         }
       } catch (creditErr) {
-        if (creditErr?.status === 402 || creditErr?.code === 'INSUFFICIENT_CREDITS') {
+        if (
+          creditErr?.status === 402 ||
+          creditErr?.code === 'INSUFFICIENT_CREDITS' ||
+          creditErr?.code === 'DAILY_AI_LIMIT_REACHED'
+        ) {
+          const isDaily = creditErr?.code === 'DAILY_AI_LIMIT_REACHED';
           setLimitReached(true);
-          setCreditWallet((prev) => ({ ...(prev || { limit: 3500 }), balance: 0 }));
+          if (!isDaily) {
+            setCreditWallet((prev) => ({ ...(prev || { limit: 50000 }), balance: 0 }));
+          }
           setMessages((prev) => [
             ...prev,
             {
@@ -896,11 +903,25 @@ export default function ReaderView({
               role: 'assistant',
               page: refPage,
               body: [
-                'You have used all 50,000 free AI token credits. Upgrade your plan to keep chatting with NeuroAI.',
+                isDaily
+                  ? 'You have used your 3 free AI requests for today. Upgrade your plan to keep chatting with NeuroAI.'
+                  : 'You have used all your free AI token credits. Upgrade your plan to keep chatting with NeuroAI.',
               ],
             },
           ]);
           onOpenPlans?.();
+          return;
+        }
+        if (creditErr?.status === 401) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `auth-${Date.now()}`,
+              role: 'assistant',
+              page: refPage,
+              body: ['Please sign in to chat with NeuroAI.'],
+            },
+          ]);
           return;
         }
       }

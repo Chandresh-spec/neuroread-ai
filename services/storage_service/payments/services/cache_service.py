@@ -61,3 +61,35 @@ def invalidate_entitlement_cache(user_uuid) -> None:
         client.delete(_entitlement_key(user_uuid))
     except Exception as exc:
         logger.warning("Payments cache invalidation failed: %s", type(exc).__name__)
+
+
+def _daily_ai_key(user_uuid, day_iso: str) -> str:
+    return f"payments:ai_daily:v1:{user_uuid}:{day_iso}"
+
+
+def get_free_daily_ai_count(user_uuid, day_iso: str) -> int:
+    client = _get_redis()
+    if not client:
+        return 0
+    try:
+        val = client.get(_daily_ai_key(user_uuid, day_iso))
+        return int(val) if val else 0
+    except Exception as exc:
+        logger.warning("Daily AI count read failed: %s", type(exc).__name__)
+        return 0
+
+
+def increment_free_daily_ai_count(user_uuid, day_iso: str) -> int:
+    client = _get_redis()
+    if not client:
+        return 1
+    key = _daily_ai_key(user_uuid, day_iso)
+    try:
+        pipe = client.pipeline()
+        pipe.incr(key, 1)
+        pipe.expire(key, 90000)  # 25 hours TTL
+        count, _ = pipe.execute()
+        return int(count)
+    except Exception as exc:
+        logger.warning("Daily AI count increment failed: %s", type(exc).__name__)
+        return 1

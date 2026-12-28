@@ -104,14 +104,54 @@ def _book_matches_search(book: Book, search: str) -> bool:
 
 
 def _apply_book_search(qs, search: str):
-    if not search:
+    """Filter books strictly in SQL (eliminates full-table Python scan)."""
+    query = (search or "").strip()[:120]
+    if not query:
         return qs
-    matching_ids = [
-        book.id
-        for book in qs.select_related("category")
-        if _book_matches_search(book, search)
-    ]
-    return qs.filter(id__in=matching_ids)
+    tokens = [t for t in re.split(r"\s+", query) if t][:6]
+    for token in tokens:
+        qs = qs.filter(
+            Q(title__icontains=token)
+            | Q(subtitle__icontains=token)
+            | Q(author__icontains=token)
+            | Q(description__icontains=token)
+            | Q(category__name__icontains=token)
+            | Q(isbn__icontains=token)
+        )
+    return qs
+
+
+def _paginate_books(request, qs, default_size: int = 20, max_size: int = 50):
+    """Safely paginate book querysets (never returns unbounded rows)."""
+    raw_page = request.query_params.get("page")
+    raw_size = request.query_params.get("page_size")
+    try:
+        page_size = int(raw_size) if raw_size else default_size
+    except (TypeError, ValueError):
+        page_size = default_size
+    page_size = max(1, min(page_size, max_size))
+
+    if raw_page is None:
+        # Backward-compatible capped slice for callers expecting a flat array
+        return None, qs[:page_size]
+
+    try:
+        page = max(1, int(raw_page))
+    except (TypeError, ValueError):
+        page = 1
+
+    total = qs.count()
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    page = min(page, total_pages)
+    offset = (page - 1) * page_size
+    return {
+        "count": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+        "has_next": page < total_pages,
+        "has_prev": page > 1,
+    }, qs[offset : offset + page_size]
 
 
 # ── Admin Book Management Views ──────────────────────────────────────────────
@@ -160,7 +200,11 @@ class AdminBookListCreateView(APIView):
             "title": "title",
         }
         qs = qs.order_by(order_map.get(sort, "-created_at"))
-        return Response(AdminBookSerializer(qs, many=True).data)
+        meta, page_qs = _paginate_books(request, qs, default_size=20, max_size=50)
+        data = AdminBookSerializer(page_qs, many=True).data
+        if meta is not None:
+            return Response({**meta, "results": data})
+        return Response(data)
 
     def post(self, request):
         serializer = AdminBookWriteSerializer(data=request.data)
@@ -397,7 +441,11 @@ class StoreBookListView(APIView):
             "title": "title",
         }
         qs = qs.order_by(order_map.get(sort, "-published_at"))
-        return Response(PublicBookSerializer(qs, many=True).data)
+        meta, page_qs = _paginate_books(request, qs, default_size=20, max_size=50)
+        data = PublicBookSerializer(page_qs, many=True).data
+        if meta is not None:
+            return Response({**meta, "results": data})
+        return Response(data)
 
 
 class StoreTrendingBooksView(APIView):
@@ -583,13 +631,15 @@ class StoreBookCommentsView(APIView):
         book = Book.objects.filter(slug=slug, status=Book.Status.PUBLISHED).first()
         if not book:
             raise StorageError("Book not found.", code="NOT_FOUND", status_code=404)
-        comments = BookComment.objects.filter(book=book).order_by("-created_at")[:100]
+        comments_qs = BookComment.objects.filter(book=book).order_by("-created_at")
+        comments = list(comments_qs[:100])
+        total_count = len(comments) if len(comments) < 100 else comments_qs.count()
         can_comment, reason = self._can_user_comment(request, book)
         serializer = BookCommentSerializer(comments, many=True, context={"request": request})
         return Response(
             {
                 "comments": serializer.data,
-                "total_count": BookComment.objects.filter(book=book).count(),
+                "total_count": total_count,
                 "is_free": book.is_free,
                 "can_comment": can_comment,
                 "reason": reason,

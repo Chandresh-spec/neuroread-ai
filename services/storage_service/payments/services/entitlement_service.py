@@ -17,7 +17,13 @@ from payments.models import (
     SubscriptionPlan,
     UserEntitlement,
 )
-from payments.services.cache_service import invalidate_entitlement_cache
+from payments.services.cache_service import (
+    get_free_daily_ai_count,
+    increment_free_daily_ai_count,
+    invalidate_entitlement_cache,
+)
+
+FREE_DAILY_AI_REQUEST_LIMIT = 3
 from payments.services.seed_plans import ensure_default_subscription_plans
 from storage.exceptions import StorageError
 from storage.services.quota_service import get_or_create_storage_account
@@ -265,7 +271,19 @@ def consume_ai_credits(
             return existing_tx
 
         get_or_create_entitlement(user_uuid)
-        ent = UserEntitlement.objects.select_for_update().get(user_uuid=user_uuid)
+        ent = UserEntitlement.objects.select_for_update().select_related("active_plan").get(user_uuid=user_uuid)
+
+        # Enforce 3 AI requests per day limit on Free plan (upgrades immediately unlock full quota)
+        if ent.active_plan and ent.active_plan.slug == "free":
+            today_iso = timezone.now().date().isoformat()
+            used_today = get_free_daily_ai_count(user_uuid, today_iso)
+            if used_today >= FREE_DAILY_AI_REQUEST_LIMIT:
+                raise StorageError(
+                    "You have used your 3 free AI requests for today. Upgrade your plan to continue.",
+                    code="DAILY_AI_LIMIT_REACHED",
+                    status_code=402,
+                )
+
         if ent.ai_credits_balance < amount:
             raise StorageError(
                 "Insufficient AI credits. Please upgrade your plan to continue.",
@@ -276,6 +294,10 @@ def consume_ai_credits(
         ent.ai_credits_balance = F("ai_credits_balance") - amount
         ent.save(update_fields=["ai_credits_balance", "updated_at"])
         ent.refresh_from_db(fields=["ai_credits_balance"])
+
+        if ent.active_plan and ent.active_plan.slug == "free":
+            today_iso = timezone.now().date().isoformat()
+            transaction.on_commit(lambda: increment_free_daily_ai_count(user_uuid, today_iso))
 
         tx = AICreditTransaction.objects.create(
             user_uuid=user_uuid,

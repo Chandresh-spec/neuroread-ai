@@ -20,8 +20,16 @@ from payments.serializers import (
     VerifyPaymentRequestSerializer,
 )
 from payments.services.book_order_service import create_order_for_book, verify_and_grant_book_purchase
-from payments.services.cache_service import get_cached_entitlement, set_cached_entitlement
-from payments.services.entitlement_service import consume_ai_credits, get_or_create_entitlement
+from payments.services.cache_service import (
+    get_cached_entitlement,
+    get_free_daily_ai_count,
+    set_cached_entitlement,
+)
+from payments.services.entitlement_service import (
+    FREE_DAILY_AI_REQUEST_LIMIT,
+    consume_ai_credits,
+    get_or_create_entitlement,
+)
 from payments.services.order_service import create_order_for_plan
 from payments.services.payment_verification import verify_and_activate_payment
 from payments.services.seed_plans import ensure_default_subscription_plans
@@ -218,14 +226,24 @@ class CreditWalletView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        from django.utils import timezone
+
         ent = get_or_create_entitlement(request.user.user_uuid)
         txs = AICreditTransaction.objects.filter(user_uuid=request.user.user_uuid)[:30]
+        is_free = ent.active_plan.slug == "free"
+        daily_used = (
+            get_free_daily_ai_count(request.user.user_uuid, timezone.now().date().isoformat())
+            if is_free
+            else 0
+        )
         return Response(
             {
                 "balance": ent.ai_credits_balance,
                 "limit": ent.active_plan.ai_credits_per_cycle,
                 "plan_slug": ent.active_plan.slug,
                 "plan_name": ent.active_plan.name,
+                "daily_requests_used": daily_used,
+                "daily_requests_limit": FREE_DAILY_AI_REQUEST_LIMIT if is_free else None,
                 "transactions": AICreditTransactionSerializer(txs, many=True).data,
             }
         )
