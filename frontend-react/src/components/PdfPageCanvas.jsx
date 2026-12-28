@@ -114,7 +114,7 @@ export default function PdfPageCanvas({
         const widthScale = targetWidth / baseViewport.width;
         const heightScale = maxHeight > 0 ? maxHeight / baseViewport.height : Infinity;
         const fitScale = Math.max(0.35, Math.min(widthScale, heightScale) * (zoom / 100));
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.max(1.5, Math.min(window.devicePixelRatio || 1, 2));
         const viewport = page.getViewport({ scale: fitScale });
 
         const canvas = canvasRef.current;
@@ -255,7 +255,9 @@ export default function PdfPageCanvas({
             <canvas
               ref={canvasRef}
               className={`block transition-opacity duration-200 ${
-                darkMode ? 'invert-[0.9] hue-rotate-180' : ''
+                zoom <= 100 ? 'max-w-full h-auto' : ''
+              } ${
+                darkMode ? 'invert-[0.92] hue-rotate-180 contrast-[1.08]' : 'contrast-[1.04]'
               } ${rendering ? 'opacity-0' : 'opacity-100'}`}
             />
             <div ref={textLayerRef} className="pdf-text-layer" />

@@ -1479,17 +1479,17 @@ export default function ReaderView({
                     </button>
                   </div>
                 ) : viewMode === 'list' ? (
-                  <div className="space-y-4">
+                  <div className="mx-auto max-w-[680px] w-full space-y-4">
                     {Array.from({ length: totalPagesCount }, (_, idx) => {
                       const pNum = idx + 1;
                       return (
                         <div
                           key={pNum}
-                          className={`rounded-xl border shadow-sm overflow-hidden ${isDark ? 'bg-[#181920] border-[#2A2B36]' : 'bg-white border-[#E5E5EA]'
+                          className={`rounded-xl border shadow-sm overflow-hidden ${isDark ? 'bg-[#181722] border-[#2B2838]' : 'bg-white border-[#E5DFD5]'
                             }`}
                         >
                           {isRealPdfMode ? (
-                            <div className="p-2.5 sm:p-5">
+                            <div className="p-0.5 sm:p-4">
                               {reflowPdfText && pageTexts[pNum] ? (
                                 <div
                                   className={`px-2 sm:px-4 py-2 select-text whitespace-pre-wrap ${isDark ? 'text-[#E5E7EB]' : 'text-[#141416]'}`}
@@ -1535,11 +1535,11 @@ export default function ReaderView({
                   </div>
                 ) : viewMode === 'single' ? (
                   <div
-                    className={`mx-auto max-w-[920px] w-full rounded-xl border shadow-[0_18px_45px_rgba(20,20,22,0.08)] min-h-[360px] sm:min-h-[600px] overflow-hidden ${isDark ? 'bg-[#181920] border-[#2A2B36]' : 'bg-white border-[#E5E5EA]'
+                    className={`mx-auto max-w-[580px] w-full rounded-xl border shadow-[0_18px_45px_rgba(20,20,22,0.12)] min-h-[340px] sm:min-h-[520px] overflow-hidden ${isDark ? 'bg-[#181722] border-[#2B2838]' : 'bg-white border-[#E5DFD5]'
                       }`}
                   >
                     {isRealPdfMode ? (
-                      <div className="p-2 sm:p-3.5">
+                      <div className="p-1 sm:p-3">
                         {reflowPdfText && pageTexts[singlePageIndex + 1] ? (
                           <div
                             className={`px-2 sm:px-4 py-2 select-text whitespace-pre-wrap ${isDark ? 'text-[#E5E7EB]' : 'text-[#141416]'}`}
@@ -1556,6 +1556,7 @@ export default function ReaderView({
                             pdfDoc={pdfDoc}
                             pageNumber={singlePageIndex + 1}
                             zoom={Math.round(zoom * (fontSize / 15))}
+                            maxHeight={typeof window !== 'undefined' ? Math.max(460, window.innerHeight - 175) : 680}
                             darkMode={isDark}
                             pauseResize={isResizingAssistant}
                             priority={RENDER_PRIORITY.VISIBLE}
