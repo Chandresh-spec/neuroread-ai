@@ -50,7 +50,6 @@ export default function Navbar({
                 <button
                   key={item.id}
                   type="button"
-                  data-tour={item.id}
                   onClick={() => setActiveNav?.(item.id)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] whitespace-nowrap transition-all focus:outline-none cursor-pointer ${
                     isActive
@@ -71,7 +70,6 @@ export default function Navbar({
           {/* Desktop/Tablet Inline Search Pill (md+) */}
           <button
             type="button"
-            data-tour="search"
             onClick={onOpenSearch}
             className="hidden md:flex items-center justify-between gap-2.5 w-full max-w-[240px] lg:max-w-[320px] xl:max-w-[380px] min-w-0 overflow-hidden bg-[#F6F5FA] hover:bg-[#EFEDF6] border border-[#E6E2EE] hover:border-[#CFC7DF] rounded-full px-4 py-1.5 lg:py-2 text-left transition-all group cursor-pointer"
           >
@@ -94,7 +92,6 @@ export default function Navbar({
           {/* Mobile Search Icon Button (< md) */}
           <button
             type="button"
-            data-tour="search"
             onClick={onOpenSearch}
             aria-label="Search books, authors or topics"
             className="flex md:hidden w-9 h-9 rounded-full items-center justify-center text-[#141416] hover:bg-[#F4F2F8] transition-colors"
@@ -106,7 +103,6 @@ export default function Navbar({
             <button
               ref={avatarButtonRef}
               type="button"
-              data-tour="profile"
               onClick={onOpenProfile}
               aria-label="Open account menu"
               title="Account menu"
