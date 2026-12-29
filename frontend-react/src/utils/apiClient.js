@@ -265,3 +265,85 @@ export const authApi = {
     return data;
   },
 };
+
+export const adminUsersApi = {
+  getStats: async () => {
+    const res = await apiRequest('/admin/stats');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || 'Failed to load user stats');
+    return data;
+  },
+
+  listUsers: async (params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.search) qs.set('search', params.search);
+    if (params.role) qs.set('role', params.role);
+    if (params.status) qs.set('status', params.status);
+    if (params.verified) qs.set('verified', params.verified);
+    if (params.sort) qs.set('sort', params.sort);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.page_size) qs.set('page_size', String(params.page_size));
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await apiRequest(`/admin/users${query}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || 'Failed to load users');
+    return data;
+  },
+
+  getUserDetail: async (userId) => {
+    const res = await apiRequest(`/admin/users/${userId}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || 'Failed to load user details');
+    return data;
+  },
+
+  updateUser: async (userId, payload) => {
+    const res = await apiRequest(`/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || 'Failed to update user');
+    return data;
+  },
+
+  revokeAllSessions: async (userId) => {
+    const res = await apiRequest(`/admin/users/${userId}/revoke-sessions`, {
+      method: 'POST',
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || 'Failed to revoke sessions');
+    return data;
+  },
+
+  revokeSession: async (userId, sessionId) => {
+    const res = await apiRequest(`/admin/users/${userId}/sessions/${sessionId}`, {
+      method: 'DELETE',
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || 'Failed to revoke session');
+    return data;
+  },
+
+  deleteUser: async (userId) => {
+    const res = await apiRequest(`/admin/users/${userId}`, {
+      method: 'DELETE',
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || 'Failed to delete user');
+    return data;
+  },
+
+  listAuditLogs: async (params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.search) qs.set('search', params.search);
+    if (params.event_type) qs.set('event_type', params.event_type);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.page_size) qs.set('page_size', String(params.page_size));
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await apiRequest(`/admin/audit-logs${query}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || 'Failed to load activity logs');
+    return data;
+  },
+};
