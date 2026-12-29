@@ -50,6 +50,7 @@ export default function MobileBottomNav({
           <button
             key={tab.id}
             type="button"
+            data-tour={tab.id}
             aria-current={isActive ? 'page' : undefined}
             aria-expanded={tab.isProfile && isAuthenticated ? isAccountMenuOpen : undefined}
             onClick={() => {

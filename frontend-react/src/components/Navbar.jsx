@@ -50,6 +50,7 @@ export default function Navbar({
                 <button
                   key={item.id}
                   type="button"
+                  data-tour={item.id}
                   onClick={() => setActiveNav?.(item.id)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] whitespace-nowrap transition-all focus:outline-none cursor-pointer ${
                     isActive
@@ -103,6 +104,7 @@ export default function Navbar({
             <button
               ref={avatarButtonRef}
               type="button"
+              data-tour="profile"
               onClick={onOpenProfile}
               aria-label="Open account menu"
               title="Account menu"
