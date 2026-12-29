@@ -3,65 +3,48 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
-  Compass,
   FileText,
   MousePointerClick,
-  Sparkles,
+  Search,
   User,
   X,
 } from 'lucide-react';
 
 const TOUR_STEPS = [
   {
-    id: 'welcome',
-    target: null,
-    eyebrow: 'Interactive tour · 1 of 5',
-    title: 'Welcome to NeuroReader',
-    description:
-      'Let’s take a quick hands-on tour. We’ll highlight each real button so you can click it yourself and explore the app.',
-    actionLabel: null,
-    icon: Sparkles,
-    useMascot: true,
-    accent: 'from-[#17132A] via-[#2B2058] to-[#4B3AE8]',
-  },
-  {
-    id: 'home',
-    target: 'home',
-    eyebrow: 'Step 2 of 5 · Try it',
-    title: 'Discover trending books',
-    description:
-      'Click the highlighted Discover button to browse trending reads, free classics, and popular picks.',
-    actionLabel: 'Click "Discover" to continue',
-    icon: Compass,
+    id: 'search',
+    target: 'search',
+    eyebrow: '1 of 4 · Quick tip',
+    title: 'Search books & authors',
+    description: 'Type any title, author, or topic to jump straight into reading.',
+    actionLabel: 'Tap Search or click Got it',
+    icon: Search,
   },
   {
     id: 'library',
     target: 'library',
-    eyebrow: 'Step 3 of 5 · Try it',
-    title: 'Open My Library',
-    description:
-      'Click the highlighted My Library button to see all books, filter by genre or price, and switch to your Owned books.',
-    actionLabel: 'Click "My Library" to continue',
+    eyebrow: '2 of 4 · Try it',
+    title: 'Explore My Library',
+    description: 'Filter by genre, price, or switch between All titles and Owned books.',
+    actionLabel: 'Tap "My Library" to continue',
     icon: BookOpen,
   },
   {
     id: 'my-files',
     target: 'my-files',
-    eyebrow: 'Step 4 of 5 · Try it',
+    eyebrow: '3 of 4 · Try it',
     title: 'Upload your own PDFs',
-    description:
-      'Click My PDFs to upload textbooks, notes, or research papers to your private cloud vault and read with NeuroAI.',
-    actionLabel: 'Click "My PDFs" to continue',
+    description: 'Keep textbooks, notes, and papers in your private cloud vault with NeuroAI.',
+    actionLabel: 'Tap "My PDFs" to continue',
     icon: FileText,
   },
   {
     id: 'profile',
     target: 'profile',
-    eyebrow: 'Step 5 of 5 · Finish',
-    title: 'Your Profile & Purchases',
-    description:
-      'Click your Profile button to view saved books, purchases, highlights, storage usage, and Premium plans.',
-    actionLabel: 'Click your Profile to finish',
+    eyebrow: '4 of 4 · Finish',
+    title: 'Saved, Purchases & Plans',
+    description: 'Open your profile anytime for saved books, purchases, storage, and upgrades.',
+    actionLabel: 'Tap your Profile to finish',
     icon: User,
   },
 ];
@@ -304,19 +287,23 @@ export default function OnboardingTour({ isOpen, onClose, onNavigate }) {
     <div className="fixed inset-0 z-[80] pointer-events-none" aria-live="polite">
       {/* 4 dark overlay panels surrounding the real button — leaves the target 100% clickable! */}
       <div
-        className="fixed bg-black/55 backdrop-blur-[1px] pointer-events-auto transition-all duration-200"
+        onClick={() => advanceStep(false)}
+        className="fixed bg-black/65 backdrop-blur-[1px] pointer-events-auto transition-all duration-200"
         style={{ top: 0, left: 0, right: 0, height: `${cutTop}px` }}
       />
       <div
-        className="fixed bg-black/55 backdrop-blur-[1px] pointer-events-auto transition-all duration-200"
+        onClick={() => advanceStep(false)}
+        className="fixed bg-black/65 backdrop-blur-[1px] pointer-events-auto transition-all duration-200"
         style={{ top: `${cutBottom}px`, left: 0, right: 0, bottom: 0 }}
       />
       <div
-        className="fixed bg-black/55 backdrop-blur-[1px] pointer-events-auto transition-all duration-200"
+        onClick={() => advanceStep(false)}
+        className="fixed bg-black/65 backdrop-blur-[1px] pointer-events-auto transition-all duration-200"
         style={{ top: `${cutTop}px`, left: 0, width: `${cutLeft}px`, height: `${cutHeight}px` }}
       />
       <div
-        className="fixed bg-black/55 backdrop-blur-[1px] pointer-events-auto transition-all duration-200"
+        onClick={() => advanceStep(false)}
+        className="fixed bg-black/65 backdrop-blur-[1px] pointer-events-auto transition-all duration-200"
         style={{
           top: `${cutTop}px`,
           left: `${cutRight}px`,
@@ -426,7 +413,7 @@ export default function OnboardingTour({ isOpen, onClose, onNavigate }) {
               onClick={() => advanceStep(true)}
               className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#4B3AE8] hover:bg-[#3A2AD9] text-white text-[11.5px] font-bold shadow-xs transition-colors cursor-pointer"
             >
-              <span>{isLast ? 'Done' : 'Next'}</span>
+              <span>{isLast ? 'Got it' : 'Next'}</span>
               {!isLast && <ArrowRight className="w-3 h-3" />}
             </button>
           </div>
