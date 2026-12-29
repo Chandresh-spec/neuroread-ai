@@ -275,25 +275,14 @@ export default function MyFilesSection({
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* 1. Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-        <div>
-          <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#111115] tracking-[-0.02em]">
-            My Files
-          </h1>
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenUpload}
-          className="inline-flex items-center justify-center gap-2 bg-[#141416] hover:bg-[#27272D] text-white font-semibold text-xs sm:text-[13px] px-5 py-2.5 rounded-full transition-colors self-start sm:self-center flex-shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8]"
-        >
-          <ArrowUp className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-          <span>Upload</span>
-        </button>
+      <div className="pt-1">
+        <h1 className="font-editorial text-3xl sm:text-[38px] font-bold text-[#1A1525] tracking-[-0.02em] leading-tight">
+          My Files
+        </h1>
       </div>
 
       {/* 2. Storage Usage Bar */}
-      <div className="bg-white border border-[#E5E5EA] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
+      <div className="bg-[#F7F6FA] border border-[#EAE7F2] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
         <span className="text-xs text-[#64606E] whitespace-nowrap">
           <strong className="font-bold text-[#141416] tabular-nums">
             {storageStats.usedLabel}
@@ -301,7 +290,7 @@ export default function MyFilesSection({
           of {storageStats.totalLabel} used
         </span>
 
-        <div className="flex-1 h-1.5 bg-[#ECECF2] rounded-full overflow-hidden">
+        <div className="flex-1 h-1.5 bg-[#E6E3EE] rounded-full overflow-hidden">
           <div
             className="h-full bg-[#4B3AE8] rounded-full transition-all duration-300"
             style={{ width: `${storageStats.usedPercent}%` }}
@@ -316,7 +305,7 @@ export default function MyFilesSection({
       {/* 3. Format Filter Chips + Search & Sort */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Left: Format Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 scrollbar-none">
+        <div className="inline-flex items-center gap-0.5 bg-[#F7F6FA] border border-[#EAE7F2] rounded-full p-1 overflow-x-auto max-w-full scrollbar-none self-start lg:self-auto">
           {formatTabs.map((tab) => {
             const isActive = activeFormat === tab.id;
             return (
@@ -327,9 +316,9 @@ export default function MyFilesSection({
                   setActiveFormat(tab.id);
                   setCurrentPage(1);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8] ${isActive
-                  ? 'bg-[#141416] text-white border-[#141416]'
-                  : 'bg-white hover:bg-[#F7F7FA] text-[#141416] border-[#E5E5EA]'
+                className={`inline-flex items-center px-3.5 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8] ${isActive
+                  ? 'bg-[#241B3A] text-white'
+                  : 'text-[#64606E] hover:text-[#141416]'
                   }`}
               >
                 <span>{tab.label}</span>
@@ -342,7 +331,7 @@ export default function MyFilesSection({
         <div className="flex items-center gap-2.5">
           <div className="relative flex-1 sm:w-56 md:w-64">
             <Search
-              className="w-3.5 h-3.5 text-[#8A8692] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-3.5 h-3.5 text-[#8A8692] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -352,9 +341,9 @@ export default function MyFilesSection({
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search in my files...."
+              placeholder="Search in my files"
               aria-label="Search in my files"
-              className="w-full bg-white text-xs text-[#141416] placeholder-[#8A8692] rounded-lg pl-8 pr-7 py-2 border border-[#E5E5EA] focus:outline-none focus:border-[#4B3AE8] transition-colors"
+              className="w-full bg-white text-xs text-[#141416] placeholder-[#8A8692] rounded-full pl-9 pr-7 py-2 border border-[#E5E5EA] focus:outline-none focus:border-[#4B3AE8] transition-colors"
             />
             {searchQuery && (
               <button
@@ -364,7 +353,7 @@ export default function MyFilesSection({
                   setCurrentPage(1);
                 }}
                 aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[#8A8692] hover:text-[#141416]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-[#8A8692] hover:text-[#141416]"
               >
                 <X className="w-3 h-3" aria-hidden="true" />
               </button>
@@ -377,7 +366,7 @@ export default function MyFilesSection({
               onClick={() => setIsSortOpen((prev) => !prev)}
               aria-haspopup="menu"
               aria-expanded={isSortOpen}
-              className="inline-flex items-center gap-2 bg-white hover:bg-[#F7F7FA] text-[#141416] border border-[#E5E5EA] rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8]"
+              className="inline-flex items-center gap-2 bg-white hover:bg-[#F7F7FA] text-[#141416] border border-[#E5E5EA] rounded-full px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4B3AE8]"
             >
               <span>{activeSortLabel}</span>
               <ChevronDown className="w-3.5 h-3.5 text-[#64606E]" aria-hidden="true" />
@@ -437,21 +426,21 @@ export default function MyFilesSection({
 
       {/* 4. 4-Column White File Cards Grid */}
       {filteredFiles.length === 0 ? (
-        <div className="bg-white border border-[#E5E5EA] rounded-2xl p-10 text-center">
-          <FileText className="w-9 h-9 text-[#8A8692] mx-auto mb-2.5" aria-hidden="true" />
-          <h2 className="text-base font-bold text-[#141416] mb-1">
-            No matching files found
+        <div className="bg-[#F7F6FA] border border-[#EAE7F2] rounded-2xl py-12 px-6 text-center">
+          <h2 className="font-editorial text-lg font-bold text-[#141416] mb-1">
+            {files.length === 0 ? 'No files yet' : 'No matching files found'}
           </h2>
-          <p className="text-xs text-[#64606E] max-w-sm mx-auto mb-4">
-            Try adjusting your search query or format filter, or upload a new file.
+          <p className="text-xs text-[#6E6A78] max-w-sm mx-auto mb-5">
+            {files.length === 0
+              ? 'Upload a file to start reading.'
+              : 'Try adjusting your search query or format filter, or upload a new file.'}
           </p>
           <button
             type="button"
             onClick={onOpenUpload}
-            className="inline-flex items-center gap-2 bg-[#141416] hover:bg-[#27272D] text-white font-semibold text-xs px-5 py-2 rounded-full transition-colors"
+            className="inline-flex items-center gap-2 bg-[#241B3A] hover:bg-[#1A132B] text-white font-semibold text-xs px-6 py-2.5 rounded-full transition-colors"
           >
-            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Upload New File</span>
+            <span>Upload new file</span>
           </button>
         </div>
       ) : (
