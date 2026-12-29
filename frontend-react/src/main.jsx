@@ -8,8 +8,14 @@ import './index.css';
 const App = lazy(() => import('./App.jsx'));
 const AdminPortal = lazy(() => import('./components/AdminPortal.jsx'));
 
+const _BLOCKED_ADMIN_SLUGS = new Set(['admin', 'django-admin', 'wp-admin', 'administrator']);
+const _adminPortalSlug = (import.meta.env.VITE_ADMIN_PORTAL_PATH || '').replace(/^\/+|\/+$/g, '');
+const _adminPortalPrefix = `/${_adminPortalSlug}`;
 const isAdminRoute =
-  window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
+  Boolean(_adminPortalSlug) &&
+  !_BLOCKED_ADMIN_SLUGS.has(_adminPortalSlug.toLowerCase()) &&
+  (window.location.pathname === _adminPortalPrefix ||
+    window.location.pathname.startsWith(`${_adminPortalPrefix}/`));
 
 function BootFallback() {
   return (

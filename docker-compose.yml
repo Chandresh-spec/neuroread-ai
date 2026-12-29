@@ -24,6 +24,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_ASSET_CDN_URL: ${VITE_ASSET_CDN_URL:-}
+        VITE_ADMIN_PORTAL_PATH: ${VITE_ADMIN_PORTAL_PATH:-}
     container_name: neuroread_frontend
     restart: unless-stopped
     networks:
