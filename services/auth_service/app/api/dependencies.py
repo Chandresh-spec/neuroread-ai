@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import decode_access_token
 from app.core.exceptions import (
+    AuthException,
     InvalidTokenException,
     TokenExpiredException,
     AccountDisabledException,
@@ -78,6 +79,17 @@ async def get_current_session(
     user_and_session: Tuple[User, UserSession] = Depends(get_current_user_and_session)
 ) -> UserSession:
     return user_and_session[1]
+
+async def require_admin(
+    user: User = Depends(get_current_user),
+) -> User:
+    if (user.role or "").lower() != "admin":
+        raise AuthException(
+            status_code=403,
+            code="FORBIDDEN",
+            message="Administrator privileges required.",
+        )
+    return user
 
 # ── Dynamic Distributed Rate Limiter Dependency ─────────────────────────────
 class RateLimiter:

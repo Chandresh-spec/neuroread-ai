@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { authApi } from '../utils/apiClient';
 import AdminBookDashboard from './AdminBookDashboard';
+import AdminUserDashboard from './AdminUserDashboard';
 
 const ADMIN_FONT = {
   fontFamily: "'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
@@ -9,6 +10,7 @@ const ADMIN_FONT = {
 export default function AdminPortal() {
   const [status, setStatus] = useState('checking'); // checking | unauthenticated | forbidden | authorized
   const [adminUser, setAdminUser] = useState(null);
+  const [section, setSection] = useState('users'); // users | books
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -214,9 +216,36 @@ export default function AdminPortal() {
       {/* Top Bar */}
       <header className="bg-white border-b border-[#DEDEDE]">
         <div className="max-w-[1120px] mx-auto px-6 py-3.5 flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-baseline gap-2 text-[15px]">
-            <span className="font-bold text-[#0A0A0A]">NeuroReader</span>
-            <span className="text-[#5C5C5C]">Admin Console</span>
+          <div className="flex items-center gap-6 flex-wrap">
+            <div className="flex items-baseline gap-2 text-[15px]">
+              <span className="font-bold text-[#0A0A0A]">NeuroReader</span>
+              <span className="text-[#5C5C5C]">Admin Console</span>
+            </div>
+
+            <nav className="flex items-center gap-4 text-[14px]">
+              <button
+                type="button"
+                onClick={() => setSection('users')}
+                className={`py-0.5 border-b-2 transition-colors ${
+                  section === 'users'
+                    ? 'border-[#0A0A0A] text-[#0A0A0A] font-semibold'
+                    : 'border-transparent text-[#5C5C5C] hover:text-[#0A0A0A]'
+                }`}
+              >
+                Users &amp; activity
+              </button>
+              <button
+                type="button"
+                onClick={() => setSection('books')}
+                className={`py-0.5 border-b-2 transition-colors ${
+                  section === 'books'
+                    ? 'border-[#0A0A0A] text-[#0A0A0A] font-semibold'
+                    : 'border-transparent text-[#5C5C5C] hover:text-[#0A0A0A]'
+                }`}
+              >
+                Books
+              </button>
+            </nav>
           </div>
 
           <div className="flex items-center gap-4 text-[13px]">
@@ -233,7 +262,11 @@ export default function AdminPortal() {
       </header>
 
       <main className="flex-1 max-w-[1120px] w-full mx-auto px-6 pt-8 pb-16">
-        <AdminBookDashboard />
+        {section === 'users' ? (
+          <AdminUserDashboard currentAdminId={adminUser?.id} />
+        ) : (
+          <AdminBookDashboard />
+        )}
       </main>
     </div>
   );
