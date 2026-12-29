@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -76,6 +76,11 @@ export default function OnboardingTour({ isOpen, onClose, onNavigate }) {
     h: typeof window !== 'undefined' ? window.innerHeight : 720,
   }));
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   const step = TOUR_STEPS[stepIndex];
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === TOUR_STEPS.length - 1;
@@ -83,7 +88,7 @@ export default function OnboardingTour({ isOpen, onClose, onNavigate }) {
   const advanceStep = useCallback(
     (navigate = false) => {
       if (stepIndex >= TOUR_STEPS.length - 1) {
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
       const next = stepIndex + 1;
@@ -95,7 +100,7 @@ export default function OnboardingTour({ isOpen, onClose, onNavigate }) {
       }
       setStepIndex(next);
     },
-    [stepIndex, onClose, onNavigate]
+    [stepIndex, onNavigate]
   );
 
   const goBack = useCallback(() => {
@@ -108,16 +113,16 @@ export default function OnboardingTour({ isOpen, onClose, onNavigate }) {
     setStepIndex(prev);
   }, [stepIndex, onNavigate]);
 
-  // Reset to step 0 when opened & support Escape key
+  // Reset to step 0 ONLY when opened & support Escape key
   useEffect(() => {
     if (!isOpen) return;
     setStepIndex(0);
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape') onCloseRef.current?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   // Measure the real highlighted element & attach real click listener so users interact directly
   useLayoutEffect(() => {
@@ -154,7 +159,7 @@ export default function OnboardingTour({ isOpen, onClose, onNavigate }) {
     const handleRealClick = () => {
       // Let the button's real navigation/drawer action happen immediately, then advance the tour
       if (stepIndex >= TOUR_STEPS.length - 1) {
-        advanceTimer = window.setTimeout(() => onClose?.(), 120);
+        advanceTimer = window.setTimeout(() => onCloseRef.current?.(), 120);
       } else {
         advanceTimer = window.setTimeout(() => {
           setStepIndex((prev) => (prev === stepIndex ? prev + 1 : prev));
@@ -175,7 +180,7 @@ export default function OnboardingTour({ isOpen, onClose, onNavigate }) {
         el.removeEventListener('click', handleRealClick);
       }
     };
-  }, [isOpen, step.target, stepIndex, onClose]);
+  }, [isOpen, step.target, stepIndex]);
 
   if (!isOpen) return null;
 
